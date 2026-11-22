@@ -1,10 +1,66 @@
 @let pc = periodCols();
 @let t = totals();
 <section class="shelf" aria-label="Étagère : toutes les équipes">
-  <!-- Bande des personnes libres, toutes équipes : au-dessus de la règle, pour laisser les vases collés à elle. -->
+  <!-- Bande des personnes libres (filtrable par équipe) : au-dessus de la règle, pour laisser les vases collés à elle. -->
   <div class="row band">
     <div class="head">
-      <strong>Toute l'étagère</strong>
+      <div class="band-title">
+        @if (store.teams().length > 1) {
+          <button
+            type="button"
+            class="band-filter-btn"
+            [class.filtered]="isBandFiltered()"
+            popovertarget="band-team-filter"
+            [title]="isBandFiltered() ? 'Filtrer les équipes affichées dans la bande' : 'Cliquer pour filtrer par équipe'"
+          >
+            <span class="band-filter-label">{{ bandLabel() }}</span>
+            <span class="band-caret" aria-hidden="true">▾</span>
+          </button>
+          @if (isBandFiltered()) {
+            <button
+              type="button"
+              class="band-reset"
+              (click)="resetBandFilter()"
+              title="Afficher toute l'étagère"
+              aria-label="Afficher toute l'étagère"
+            >
+              ×
+            </button>
+          }
+          <div
+            #bandPopover
+            id="band-team-filter"
+            popover="auto"
+            class="band-popover"
+            aria-label="Filtrer la bande par équipe"
+          >
+            <button
+              type="button"
+              class="popover-all"
+              [class.active]="!isBandFiltered()"
+              (click)="resetBandFilter(bandPopover)"
+            >
+              <span>Toute l'étagère</span>
+              <small>{{ store.teams().length }}&nbsp;éq.</small>
+            </button>
+            <div class="popover-list">
+              @for (team of store.teams(); track team.id) {
+                <label class="popover-item">
+                  <input
+                    type="checkbox"
+                    [checked]="isBandTeamSelected(team.id)"
+                    (change)="toggleBandTeam(team.id)"
+                  />
+                  <span class="popover-name">{{ team.name }}</span>
+                  <small>{{ team.size }}&nbsp;p</small>
+                </label>
+              }
+            </div>
+          </div>
+        } @else {
+          <strong>Toute l'étagère</strong>
+        }
+      </div>
       <span class="figs">
         <b>{{ t.fill * 100 | number: '1.0-0' }}&nbsp;%</b> ·
         @if (t.remaining >= 0) {
@@ -22,7 +78,7 @@
             [style.width.px]="cw()"
             [style.height.%]="f.pct"
             [class.zero]="f.n === 0"
-            [title]="f.n + (f.n > 1 ? ' personnes libres' : ' personne libre')"
+            [title]="f.title"
           ></span>
         }
       </div>

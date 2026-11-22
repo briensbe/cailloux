@@ -80,6 +80,8 @@ export class Etagere {
   private readonly dnd = inject(DragService);
   protected readonly rowH = SHELF_ROW_H;
   protected readonly resizing = signal<{ id: string; dims: Dims } | null>(null);
+  /** Équipes filtrées dans la bande du haut (ensemble vide = toute l'étagère). */
+  protected readonly selectedTeamIds = signal<ReadonlySet<string>>(new Set());
 
   protected readonly cw = this.view.shelfCellW;
   protected readonly weeks = computed(() => this.store.window().weeks);
@@ -104,15 +106,83 @@ export class Etagere {
     this.store.teams().map((team) => this.lane(team, this.store.projectsOf(team.id))),
   );
 
-  protected readonly totals = computed(() => sumFigures(this.lanes().map((l) => l.figures)));
-
-  /** Bande « personnes libres chaque semaine, toutes équipes ». */
-  protected readonly free = computed(() => {
+  /** Équipes retenues pour la bande d'occupation (toutes lorsqu'aucun filtre n'est actif). */
+  protected readonly bandTeams = computed(() => {
     const teams = this.store.teams();
-    const counts = freePersonsPerWeek(teams, this.store.projects(), this.store.windowStart(), this.weeks());
-    const persons = teams.reduce((n, t) => n + t.size, 0);
-    return counts.map((n) => ({ n, pct: persons ? (n / persons) * 100 : 0 }));
+    const sel = this.selectedTeamIds();
+    if (sel.size === 0) return teams;
+    const matched = teams.filter((t) => sel.has(t.id));
+    return matched.length > 0 ? matched : teams;
   });
+
+  protected readonly isBandFiltered = computed(() => {
+    const teams = this.store.teams();
+    const sel = this.selectedTeamIds();
+    if (sel.size === 0) return false;
+    const count = teams.filter((t) => sel.has(t.id)).length;
+    return count > 0 && count < teams.length;
+  });
+
+  protected readonly bandLabel = computed(() => {
+    if (!this.isBandFiltered()) return "Toute l'étagère";
+    const selected = this.bandTeams();
+    if (selected.length === 1) return selected[0].name;
+    return `${selected.length} / ${this.store.teams().length} équipes`;
+  });
+
+  protected readonly totals = computed(() => {
+    const ids = new Set(this.bandTeams().map((t) => t.id));
+    return sumFigures(this.lanes().filter((l) => ids.has(l.team.id)).map((l) => l.figures));
+  });
+
+  /** Bande « personnes libres chaque semaine » sur les équipes retenues. */
+  protected readonly free = computed(() => {
+    const teams = this.bandTeams();
+    const projects = this.store.projects();
+    const start = this.store.windowStart();
+    const weeks = this.weeks();
+    const perTeam = teams.map((team) => ({
+      name: team.name,
+      counts: freePersonsPerWeek([team], projects, start, weeks),
+    }));
+    const persons = teams.reduce((n, t) => n + t.size, 0);
+    return Array.from({ length: weeks }, (_, i) => {
+      const n = perTeam.reduce((sum, entry) => sum + entry.counts[i], 0);
+      const base = `${n} ${n > 1 ? 'personnes libres' : 'personne libre'}`;
+      let title = base;
+      if (perTeam.length > 1 && n > 0) {
+        const detail = perTeam
+          .filter((entry) => entry.counts[i] > 0)
+          .map((entry) => `${entry.name} : ${entry.counts[i]}`)
+          .join(', ');
+        title = `${base} (${detail})`;
+      }
+      return { n, pct: persons ? (n / persons) * 100 : 0, title };
+    });
+  });
+
+  protected isBandTeamSelected(teamId: string): boolean {
+    return this.selectedTeamIds().has(teamId);
+  }
+
+  protected toggleBandTeam(teamId: string): void {
+    const validIds = new Set(this.store.teams().map((t) => t.id));
+    const next = new Set([...this.selectedTeamIds()].filter((id) => validIds.has(id)));
+    if (next.has(teamId)) next.delete(teamId);
+    else next.add(teamId);
+    this.selectedTeamIds.set(next.size === validIds.size ? new Set() : next);
+  }
+
+  protected resetBandFilter(popover?: HTMLElement): void {
+    this.selectedTeamIds.set(new Set());
+    if (popover && 'hidePopover' in popover) {
+      try {
+        popover.hidePopover();
+      } catch {
+        // Le popover était déjà fermé.
+      }
+    }
+  }
 
   protected inPeriod(index: number): boolean {
     const pc = this.periodCols();
