@@ -32,6 +32,7 @@ import {
   StoneColor,
   STONES,
   StoneSize,
+  stoneSize,
 } from '../../domain/model';
 import { headerKey } from '../../domain/names';
 import { periodFigures, sumFigures } from '../../domain/period';
@@ -44,9 +45,17 @@ import { BacklogList } from './backlog-list/backlog-list';
 
 interface DragGhost {
   ids: readonly string[];
-  label: string;
+  project: Project;
+  stone: string;
+  sizeLabel: string;
+  prioLabel: string | null;
+  prioColor: string | null;
+  prioBg: string | null;
   count: number;
   charge: number;
+  width: number;
+  offsetX: number;
+  offsetY: number;
   x: number;
   y: number;
 }
@@ -99,6 +108,16 @@ export class Backlog {
   protected readonly dragGhost = signal<DragGhost | null>(null);
   protected readonly dropHoverKey = signal<string | null>(null);
   protected readonly draggingIds = computed(() => new Set(this.dragGhost()?.ids ?? []));
+  protected readonly justDroppedIds = signal<ReadonlySet<string>>(new Set());
+  protected readonly dropPreview = computed(() => {
+    const g = this.dragGhost();
+    if (!g) return null;
+    return {
+      stone: g.stone,
+      label: g.count === 1 ? g.project.name : `${g.count} projets`,
+      count: g.count,
+    };
+  });
 
   /** Menu ouvert dans la barre d'actions de lot. */
   protected readonly batchMenu = signal<'priority' | 'meta' | 'place' | 'tray' | null>(null);
@@ -363,13 +382,48 @@ export class Backlog {
       return;
     }
 
+    const itemEl = (event.target as HTMLElement).closest<HTMLElement>('.card, .row');
+    const rect = itemEl?.getBoundingClientRect();
+    const ghostWidth = rect ? Math.max(180, Math.min(rect.width, 250)) : 220;
+    const offsetX = rect ? Math.max(16, Math.min(event.clientX - rect.left, ghostWidth - 20)) : 40;
+    const offsetY = rect ? Math.max(12, Math.min(event.clientY - rect.top, rect.height - 12)) : 20;
+
     const startX = event.clientX;
     const startY = event.clientY;
+    let lastX = startX;
+    let lastY = startY;
     let dragging = false;
     let dragIds: string[] = [];
     let currentTarget: { key: string; target: BacklogDropTarget } | null = null;
+    let scrollRaf = 0;
+
+    const stepAutoScroll = () => {
+      scrollRaf = 0;
+      if (!dragging) return;
+      const edge = 56;
+      let dx = 0;
+      let dy = 0;
+      if (lastY < edge) dy = -Math.ceil(((edge - lastY) / edge) * 12);
+      else if (lastY > window.innerHeight - edge) dy = Math.ceil(((lastY - (window.innerHeight - edge)) / edge) * 12);
+
+      const boardScroll = this.hostEl.nativeElement.querySelector<HTMLElement>('.board-scroll');
+      if (boardScroll) {
+        const b = boardScroll.getBoundingClientRect();
+        if (lastX < b.left + edge) dx = -Math.ceil(((b.left + edge - lastX) / edge) * 14);
+        else if (lastX > b.right - edge) dx = Math.ceil(((lastX - (b.right - edge)) / edge) * 14);
+        if (dx !== 0) boardScroll.scrollLeft += dx;
+      }
+      if (dy !== 0) window.scrollBy(0, dy);
+      if (dx !== 0 || dy !== 0) {
+        currentTarget = hitDropZone(lastX, lastY);
+        this.dropHoverKey.set(currentTarget?.key ?? null);
+        scrollRaf = requestAnimationFrame(stepAutoScroll);
+      }
+    };
 
     const move = (ev: PointerEvent) => {
+      lastX = ev.clientX;
+      lastY = ev.clientY;
       if (!dragging) {
         if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 5) return;
         dragging = true;
@@ -377,12 +431,21 @@ export class Backlog {
         dragIds = selected.has(project.id) && selected.size > 1 ? [...selected] : [project.id];
         const dragged = this.store.projects().filter((p) => dragIds.includes(p.id));
         const charge = dragged.reduce((s, p) => s + p.charge, 0);
+        const prio = project.priority ? PRIORITY_META[project.priority] : null;
         document.body.classList.add('is-dragging');
         this.dragGhost.set({
           ids: dragIds,
-          label: dragIds.length === 1 ? project.name : `${dragIds.length} projets`,
+          project,
+          stone: STONES[project.color].base,
+          sizeLabel: stoneSize(project.charge).tshirt,
+          prioLabel: prio?.short ?? null,
+          prioColor: prio?.color ?? null,
+          prioBg: prio?.bg ?? null,
           count: dragIds.length,
           charge,
+          width: ghostWidth,
+          offsetX,
+          offsetY,
           x: ev.clientX,
           y: ev.clientY,
         });
@@ -390,9 +453,11 @@ export class Backlog {
       this.dragGhost.update((g) => (g ? { ...g, x: ev.clientX, y: ev.clientY } : null));
       currentTarget = hitDropZone(ev.clientX, ev.clientY);
       this.dropHoverKey.set(currentTarget?.key ?? null);
+      if (!scrollRaf) scrollRaf = requestAnimationFrame(stepAutoScroll);
     };
 
     const end = () => {
+      if (scrollRaf) cancelAnimationFrame(scrollRaf);
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', end);
       window.removeEventListener('pointercancel', end);
@@ -406,13 +471,24 @@ export class Backlog {
       this.dropHoverKey.set(null);
       if (currentTarget) {
         const patch = resolveGroupDropPatch(currentTarget.target);
-        if (patch) this.store.applyBacklogDrop(dragIds, patch);
+        if (patch) {
+          this.store.applyBacklogDrop(dragIds, patch);
+          this.markJustDropped(dragIds);
+        }
       }
     };
 
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', end);
     window.addEventListener('pointercancel', end);
+  }
+
+  private markJustDropped(ids: readonly string[]): void {
+    const set = new Set(ids);
+    this.justDroppedIds.set(set);
+    setTimeout(() => {
+      this.justDroppedIds.update((cur) => (cur === set ? new Set() : cur));
+    }, 450);
   }
 
   private selectRangeTo(targetId: string): void {

@@ -109,6 +109,7 @@
                     tabindex="0"
                     [class.is-selected]="picked"
                     [class.is-dragging]="isDragging(p.id)"
+                    [class.is-just-dropped]="justDroppedIds().has(p.id)"
                     [style.--stone]="stones[p.color].base"
                     (pointerdown)="onCardPointerDown($event, p)"
                     (dblclick)="openDetails.emit(p)"
@@ -192,7 +193,14 @@
                     }
                   </article>
                 } @empty {
-                  <span class="empty-cell">{{ canDrop ? 'Déposer ici' : 'Calculé par charge' }}</span>
+                  @if (dropHoverKey() !== dk || !dropPreview()) {
+                    <span class="empty-cell">{{ canDrop ? 'Déposer ici' : 'Calculé par charge' }}</span>
+                  }
+                }
+                @if (dropHoverKey() === dk && dropPreview(); as prev) {
+                  <div class="drop-placeholder" [style.--stone]="prev.stone" aria-hidden="true">
+                    <span>{{ prev.label }}</span>
+                  </div>
                 }
               </div>
             }

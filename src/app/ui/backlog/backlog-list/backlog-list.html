@@ -46,6 +46,7 @@
               tabindex="0"
               [class.is-selected]="picked"
               [class.is-dragging]="isDragging(p.id)"
+              [class.is-just-dropped]="justDroppedIds().has(p.id)"
               [style.--stone]="stones[p.color].base"
               (pointerdown)="onRowPointerDown($event, p)"
               (dblclick)="openDetails.emit(p)"

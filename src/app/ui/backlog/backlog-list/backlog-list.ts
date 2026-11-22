@@ -31,6 +31,7 @@ export class BacklogList {
   readonly selectedIds = input.required<ReadonlySet<string>>();
   readonly collapsedKeys = input.required<ReadonlySet<string>>();
   readonly draggingIds = input.required<ReadonlySet<string>>();
+  readonly justDroppedIds = input<ReadonlySet<string>>(new Set());
   readonly dropHoverKey = input<string | null>(null);
 
   readonly toggleCollapse = output<string>();

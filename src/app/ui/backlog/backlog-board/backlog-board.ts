@@ -40,6 +40,8 @@ export class BacklogBoard {
   readonly selectedIds = input.required<ReadonlySet<string>>();
   readonly collapsedLanes = input.required<ReadonlySet<string>>();
   readonly draggingIds = input.required<ReadonlySet<string>>();
+  readonly justDroppedIds = input<ReadonlySet<string>>(new Set());
+  readonly dropPreview = input<{ stone: string; label: string; count: number } | null>(null);
   readonly dropHoverKey = input<string | null>(null);
   readonly canAddColumn = input(false);
 

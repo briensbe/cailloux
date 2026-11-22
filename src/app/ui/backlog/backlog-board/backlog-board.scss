@@ -254,7 +254,52 @@
     box-shadow: 0 0 0 2px var(--water);
   }
   &.is-dragging {
-    opacity: 0.3;
+    opacity: 0.22;
+    filter: grayscale(0.65);
+    box-shadow: none;
+  }
+  &.is-just-dropped {
+    animation: card-land 0.36s cubic-bezier(0.25, 1.35, 0.4, 1) both;
+  }
+}
+
+@keyframes card-land {
+  from {
+    opacity: 0.55;
+    transform: translateY(-6px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.drop-placeholder {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 10px 8px 14px;
+  border-radius: 10px;
+  border: 2px dashed color-mix(in oklab, var(--stone) 75%, var(--water));
+  background: color-mix(in oklab, var(--stone) 12%, white);
+  color: var(--ink-soft);
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 600;
+  animation: placeholder-in 0.14s ease-out both;
+
+  span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+@keyframes placeholder-in {
+  from {
+    opacity: 0;
+    transform: scaleY(0.8);
   }
 }
 

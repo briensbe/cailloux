@@ -281,6 +281,7 @@
       [selectedIds]="store.selectedIds()"
       [collapsedKeys]="collapsedSet()"
       [draggingIds]="draggingIds()"
+      [justDroppedIds]="justDroppedIds()"
       [dropHoverKey]="dropHoverKey()"
       (toggleCollapse)="view.toggleBacklogGroupCollapsed($event)"
       (pick)="onPick($event)"
@@ -300,6 +301,8 @@
       [selectedIds]="store.selectedIds()"
       [collapsedLanes]="collapsedSet()"
       [draggingIds]="draggingIds()"
+      [justDroppedIds]="justDroppedIds()"
+      [dropPreview]="dropPreview()"
       [dropHoverKey]="dropHoverKey()"
       [canAddColumn]="canAddBoardColumn()"
       (toggleLane)="view.toggleBacklogGroupCollapsed($event)"
@@ -466,9 +469,32 @@
 
   <!-- Fantôme flottant du glisser-déposer inter-groupes -->
   @if (dragGhost(); as g) {
-    <div class="drag-ghost" [style.left.px]="g.x + 14" [style.top.px]="g.y + 14" aria-hidden="true">
-      <strong>{{ g.label }}</strong>
-      <span class="mono">{{ g.charge | number: '1.0-1' }}&nbsp;j/h</span>
+    <div
+      class="drag-card"
+      [class.stacked]="g.count > 1"
+      [style.left.px]="g.x - g.offsetX"
+      [style.top.px]="g.y - g.offsetY"
+      [style.width.px]="g.width"
+      [style.--stone]="g.stone"
+      aria-hidden="true"
+    >
+      @if (g.count > 1) {
+        <span class="drag-count">×&nbsp;{{ g.count }}</span>
+      }
+      <span class="drag-name">{{ g.project.name }}</span>
+      <div class="drag-meta">
+        @if (g.prioLabel) {
+          <span
+            class="drag-prio"
+            [style.color]="g.prioColor"
+            [style.background]="g.prioBg"
+          >
+            {{ g.prioLabel }}
+          </span>
+        }
+        <span class="drag-size">{{ g.sizeLabel }}</span>
+        <span class="drag-charge mono">{{ g.charge | number: '1.0-1' }}&nbsp;j/h</span>
+      </div>
     </div>
   }
 </section>
