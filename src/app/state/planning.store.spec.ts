@@ -189,4 +189,46 @@ describe('PlanningStore — multi-sélection et déplacement par lot', () => {
     expect(toast.toasts().length).toBe(1);
     expect(toast.toasts()[0].action?.label).toBe('Annuler');
   });
+
+  it('met à jour priorité et métadonnées (unitaire et en lot) en une transaction annulable avec clé canonique', () => {
+    const [p1, p2] = store.commonProjects().slice(0, 2);
+    store.setProjectsPriority([p1.id, p2.id], 'critical');
+    expect(store.projects().find((p) => p.id === p1.id)?.priority).toBe('critical');
+    expect(store.projects().find((p) => p.id === p2.id)?.priority).toBe('critical');
+
+    store.undo();
+    expect(store.projects().find((p) => p.id === p1.id)?.priority).toBe(p1.priority);
+
+    // Clé canonique : « domaine » réutilise « Domaine » déjà présente dans la démo
+    store.setProjectsMeta([p1.id, p2.id], 'domaine', 'Data');
+    expect(store.projects().find((p) => p.id === p1.id)?.meta?.['Domaine']).toBe('Data');
+    expect(store.projects().find((p) => p.id === p2.id)?.meta?.['Domaine']).toBe('Data');
+
+    store.removeProjectsMeta([p1.id, p2.id], 'domaine');
+    expect(store.projects().find((p) => p.id === p1.id)?.meta?.['Domaine']).toBeUndefined();
+
+    store.undo();
+    expect(store.projects().find((p) => p.id === p1.id)?.meta?.['Domaine']).toBe('Data');
+  });
+
+  it('applique un dépôt Backlog multi-axes et envoie vers le bac d’attente sur le critère Équipe', () => {
+    const team = store.teams()[0];
+    const [p1] = store.commonProjects();
+    store.applyBacklogDrop([p1.id], {
+      priority: 'high',
+      metaSet: { domaine: 'Mobile' },
+      teamId: team.id,
+    });
+    const updated = store.projects().find((p) => p.id === p1.id)!;
+    expect(updated.priority).toBe('high');
+    expect(updated.meta?.['Domaine']).toBe('Mobile');
+    expect(updated.teamId).toBe(team.id);
+    expect(updated.start).toBeNull();
+    expect(updated.row).toBeNull();
+
+    store.undo();
+    const restored = store.projects().find((p) => p.id === p1.id)!;
+    expect(restored.teamId).toBeNull();
+    expect(restored.priority).toBe(p1.priority);
+  });
 });

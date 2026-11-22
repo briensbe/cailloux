@@ -15,7 +15,12 @@ export type IconName =
   | 'shake'
   | 'out'
   | 'in'
-  | 'file';
+  | 'file'
+  | 'list'
+  | 'board'
+  | 'search'
+  | 'tag'
+  | 'expand';
 
 /** Jeu d'icônes au trait, dessinées à la main en SVG (pas de dépendance externe). */
 @Component({
@@ -48,6 +53,21 @@ export type IconName =
         @case ('in') { <path d="M12 21V9M7 14l5-5 5 5M5 3h14" /> }
         @case ('file') {
           <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5M12 11v6M9 14l3 3 3-3" />
+        }
+        @case ('list') {
+          <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />
+        }
+        @case ('board') {
+          <rect x="3" y="4" width="5" height="16" rx="1.5" /><rect x="10" y="4" width="5" height="11" rx="1.5" /><rect x="17" y="4" width="4" height="14" rx="1.5" />
+        }
+        @case ('search') {
+          <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
+        }
+        @case ('tag') {
+          <path d="M12 2H2v10l9.3 9.3a2 2 0 0 0 2.8 0l7.2-7.2a2 2 0 0 0 0-2.8L12 2Z" /><circle cx="7" cy="7" r="1.2" />
+        }
+        @case ('expand') {
+          <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
         }
       }
     </svg>

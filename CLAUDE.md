@@ -23,13 +23,15 @@ Le [README.md](README.md) décrit le produit, les commandes et le déploiement. 
   - `stones.ts` : `nearestStone(hex)`, la pierre la plus proche d'une couleur (distance OKLab).
   - `planning-export.ts` : lecture défensive d'un export JSON de planification (`parsePlanningExport`).
   - `planning-review.ts` : comparaison de cet export avec le planning (`reviewPlanning` : cible = partie à venir sur une personne et toute la durée, états, actions, **simulation des poses**) et nouvel état (`applyPlanning`, fonction pure appliquée par le store en un seul `commit()`). Pose à date exacte : colonne de la cible, ligne libre la plus basse (`canOccupy`), jamais l'aimant, qui décalerait les dates.
-  - `import.ts` : l'aperçu d'un import (`reviewImport`), recalculé à chaque choix de l'utilisateur : états des lignes (nouveau, déjà présent, doublon, ignoré), coches, charges, pierres, métadonnées.
+  - `import.ts` : l'aperçu d'un import (`reviewImport`), recalculé à chaque choix de l'utilisateur : états des lignes (nouveau, déjà présent, doublon, ignoré), coches, charges, pierres, priorité (colonne `Priorité`/`Priority`), métadonnées.
+  - `backlog.ts` : règles métier pures du mode Backlog : parsing de priorité, tri Priorité → Charge, catalogue normalisé de métadonnées (`extractMetaCatalog`, `canonicalMetaKey`), filtrage multi-critères et recherche, tri avec départage, groupement 1D (Liste) et 2D (Colonnes × Swimlanes), bilan de capacité et résolution de dépôt inter-groupes (`resolveGroupDropPatch`).
 - **`io/`** : lecture de fichiers avec les API du navigateur. `xlsx.ts` lit la première feuille d'un `.xlsx` (ZIP par `DecompressionStream`, XML par `DOMParser`), sans dépendance. Testé comme le domaine.
 - **`state/`** : services `providedIn: 'root'` construits sur des signals.
   - `PlanningStore` est la **seule source de vérité**. Toute écriture passe par `commit()`, qui empile l'état précédent pour Ctrl+Z (80 niveaux) ; un `effect` sauvegarde ensuite dans `localStorage` (`cailloux.state.v2`). La fenêtre (`window`) fait partie de cet état : elle s'annule avec Ctrl+Z.
-  - `ViewService` contient l'état purement visuel (zoom, mode « tout voir », période sélectionnée, dialogue ouvert), retenu dans `cailloux.view.v1`. Il n'entre **pas** dans l'historique. `cellW` est calculé : zoom, ou largeur ajustée en « tout voir ».
+  - `ViewService` contient l'état purement visuel (mode `vases | etagere | backlog`, zoom, mode « tout voir », période sélectionnée, préférences du Backlog, dialogue ouvert), retenu dans `cailloux.view.v1`. Il n'entre **pas** dans l'historique. `cellW` est calculé : zoom, ou largeur ajustée en « tout voir ».
+  - `FileImportService` centralise l'ouverture et la validation des fichiers `.xlsx` et `.json` (partagé entre le Dock et le Backlog).
   - `DragService` gère le glisser-déposer à la main avec les Pointer Events (ni drag HTML5, ni CDK) ; la cible est trouvée grâce aux attributs `data-drop-team`, `data-drop-kind="tray"`, `data-grid` et `data-brick-id` du DOM. L'atterrissage est animé en FLIP.
-- **`ui/`** : composants standalone, `OnPush`, `input()`/`computed()`. `Reservoir` correspond à un vase, `Brick` à un projet, `Inspector` au panneau latéral et `ProjectDialog` à « Nouveau caillou ».
+- **`ui/`** : composants standalone, `OnPush`, `input()`/`computed()`. `Reservoir` correspond à un vase, `Brick` à un projet, `Backlog` (+ `BacklogList` / `BacklogBoard`) au 3e mode plein écran, `Inspector` au panneau latéral et `ProjectDialog` à « Nouveau caillou ».
 
 ## Invariants à respecter
 
@@ -46,7 +48,7 @@ Le [README.md](README.md) décrit le produit, les commandes et le déploiement. 
 - Calculs sur les charges : passer par `weeksFor`/`personsFor`, qui retranchent un `EPSILON` avant `Math.ceil` pour corriger les erreurs d'arrondi des flottants.
 - Modes de redimensionnement : `free` (la charge suit la surface) et `fixed` (surface imposée). Toute nouvelle opération de forme doit passer par `withWeeks`, `withPersons`, `withCharge` ou `freeResize` et traiter les deux modes.
 - **Identité par le nom** : deux projets sont le même projet si leurs `nameKey` sont égales (casse et espaces ignorés, accents gardés). Tout rapprochement (import Excel, futurs imports JSON) passe par `nameKey`. L'unicité n'est contrôlée qu'à l'import, pas à la création ni au renommage.
-- **Métadonnées** (`Project.meta`) : colonnes d'origine d'un projet importé, sous leur en-tête tel qu'écrit dans le fichier. Facultatives, jamais modifiées ni interprétées par l'application (sauf la couleur d'origine, qui choisit la pierre à l'import).
+- **Priorité et Métadonnées** (`Project.priority`, `Project.meta`) : `priority` est facultative (`critical | high | normal | low`, `undefined` = Non définie) et rétrocompatible avec `cailloux.state.v2`. `meta` contient les paires `Clé → Valeur` issues d'un import ou ajoutées/éditées à la main (clés normalisées via `headerKey` à l'écriture pour éviter les doublons ; supprimée quand vide). Les tailles associent Cailloux et T-shirt via `stoneSize(charge)` (`XL`, `L`, `M`, `S`).
 - Accès à `localStorage` : toujours dans un `try/catch`, car l'application doit fonctionner sans stockage. Si le format de `PlanningState` change, changer la clé de stockage (aujourd'hui `cailloux.state.v2`) ou ajouter une migration dans `loadState()`. Sinon les anciens états, validés seulement de façon superficielle, seront chargés tels quels.
 
 ## Conventions

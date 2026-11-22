@@ -1,0 +1,474 @@
+@let s = state();
+@let sum = summary();
+
+<section class="backlog" aria-label="Backlog de raffinage">
+  <header class="controls">
+    <!-- Ligne 1 : Périmètre, disposition, recherche et bilan de capacité -->
+    <div class="ctrl-row top">
+      <div class="segmented" role="radiogroup" aria-label="Périmètre du backlog">
+        <button type="button" role="radio" [attr.aria-checked]="s.scope === 'common'" (click)="setScope('common')">
+          Bac commun
+        </button>
+        <button type="button" role="radio" [attr.aria-checked]="s.scope === 'waiting'" (click)="setScope('waiting')">
+          En attente
+        </button>
+        <button type="button" role="radio" [attr.aria-checked]="s.scope === 'all'" (click)="setScope('all')">
+          Tous les projets
+        </button>
+      </div>
+
+      <div class="segmented" role="radiogroup" aria-label="Disposition">
+        <button type="button" role="radio" [attr.aria-checked]="s.layout === 'list'" (click)="setLayout('list')">
+          <app-icon name="list" /> Liste
+        </button>
+        <button type="button" role="radio" [attr.aria-checked]="s.layout === 'board'" (click)="setLayout('board')">
+          <app-icon name="board" /> Colonnes
+        </button>
+      </div>
+
+      <label class="search-box">
+        <app-icon name="search" />
+        <input
+          type="search"
+          placeholder="Rechercher nom ou métadonnée…"
+          [value]="s.search"
+          (input)="setSearch($any($event.target).value)"
+          aria-label="Rechercher dans le backlog"
+        />
+        @if (s.search) {
+          <button type="button" class="clear-search" (click)="setSearch('')" aria-label="Effacer la recherche">
+            ×
+          </button>
+        }
+      </label>
+
+      <div class="capacity-pill">
+        <span class="counts">
+          <strong>{{ sum.count }}</strong>@if (filtersActive()) { / {{ scopeTotal() }} }
+          {{ sum.count > 1 ? 'projets' : 'projet' }} ·
+          <span class="mono">{{ sum.charge | number: '1.0-1' }}&nbsp;j/h</span>
+        </span>
+        @if (sum.charge > 0) {
+          <span class="fits" [class.ko]="!sum.fits">{{ sum.fits ? 'tiendrait' : 'ne tiendrait pas' }}</span>
+          <small>
+            / {{ sum.remaining | number: '1.0-0' }}&nbsp;j/h restants ({{ view.periodLabel().toLowerCase() }})
+          </small>
+        }
+      </div>
+    </div>
+
+    <!-- Ligne 2 : Groupement, swimlanes, tri, filtres et champs affichés -->
+    <div class="ctrl-row bottom">
+      <label class="ctrl-select">
+        <span>Grouper</span>
+        <select [value]="s.groupBy" (change)="setGroupBy($any($event.target).value)">
+          @if (s.layout === 'list') {
+            <option value="none" [selected]="s.groupBy === 'none'">Aucun</option>
+          }
+          <option value="priority" [selected]="s.groupBy === 'priority'">Priorité</option>
+          <option value="size" [selected]="s.groupBy === 'size'">Taille (XL/L/M/S)</option>
+          <option value="color" [selected]="s.groupBy === 'color'">Pierre</option>
+          <option value="team" [selected]="s.groupBy === 'team'">Équipe</option>
+          @for (field of metaCatalog(); track field.normalized) {
+            <option [value]="'meta:' + field.key" [selected]="s.groupBy === 'meta:' + field.key">
+              {{ field.key }}
+            </option>
+          }
+        </select>
+      </label>
+
+      @if (s.layout === 'board') {
+        <label class="ctrl-select">
+          <span>Swimlanes</span>
+          <select [value]="s.swimlaneBy" (change)="setSwimlaneBy($any($event.target).value)">
+            <option value="none" [selected]="s.swimlaneBy === 'none'">Aucune</option>
+            @if (s.groupBy !== 'priority') {
+              <option value="priority" [selected]="s.swimlaneBy === 'priority'">Priorité</option>
+            }
+            @if (s.groupBy !== 'size') {
+              <option value="size" [selected]="s.swimlaneBy === 'size'">Taille (XL/L/M/S)</option>
+            }
+            @if (s.groupBy !== 'color') {
+              <option value="color" [selected]="s.swimlaneBy === 'color'">Pierre</option>
+            }
+            @if (s.groupBy !== 'team') {
+              <option value="team" [selected]="s.swimlaneBy === 'team'">Équipe</option>
+            }
+            @for (field of metaCatalog(); track field.normalized) {
+              @if (s.groupBy !== 'meta:' + field.key) {
+                <option [value]="'meta:' + field.key" [selected]="s.swimlaneBy === 'meta:' + field.key">
+                  {{ field.key }}
+                </option>
+              }
+            }
+          </select>
+        </label>
+      }
+
+      <div class="ctrl-select">
+        <span>Tri</span>
+        <select [value]="s.sort.field" (change)="setSortField($any($event.target).value)" aria-label="Critère de tri">
+          <option value="priority" [selected]="s.sort.field === 'priority'">Priorité</option>
+          <option value="charge" [selected]="s.sort.field === 'charge'">Charge (j/h)</option>
+          <option value="weeks" [selected]="s.sort.field === 'weeks'">Durée (sem.)</option>
+          <option value="name" [selected]="s.sort.field === 'name'">Nom</option>
+          @for (field of metaCatalog(); track field.normalized) {
+            <option [value]="'meta:' + field.key" [selected]="s.sort.field === 'meta:' + field.key">
+              {{ field.key }}
+            </option>
+          }
+        </select>
+        <button
+          type="button"
+          class="dir-btn"
+          (click)="toggleSortDir()"
+          [title]="s.sort.dir === 'desc' ? 'Ordre décroissant (cliquer pour inverser)' : 'Ordre croissant (cliquer pour inverser)'"
+        >
+          {{ s.sort.dir === 'desc' ? '↓' : '↑' }}
+        </button>
+      </div>
+
+      <span class="sep" aria-hidden="true"></span>
+
+      <!-- Filtres popovers -->
+      <button type="button" class="filter-btn" [class.active]="s.filters.priorities.length > 0" popovertarget="f-prio">
+        Priorité @if (s.filters.priorities.length) { <em>{{ s.filters.priorities.length }}</em> } ▾
+      </button>
+      <div id="f-prio" popover="auto" class="pop-menu">
+        @for (pr of priorities; track pr) {
+          <label class="pop-item">
+            <input type="checkbox" [checked]="s.filters.priorities.includes(pr)" (change)="togglePriorityFilter(pr)" />
+            <i class="dot" [style.background]="priorityMeta[pr].color"></i>
+            <span>{{ priorityMeta[pr].label }}</span>
+          </label>
+        }
+        <label class="pop-item">
+          <input type="checkbox" [checked]="s.filters.priorities.includes(emptyValue)" (change)="togglePriorityFilter(emptyValue)" />
+          <span>Non définie</span>
+        </label>
+      </div>
+
+      <button type="button" class="filter-btn" [class.active]="s.filters.sizes.length > 0" popovertarget="f-size">
+        Taille @if (s.filters.sizes.length) { <em>{{ s.filters.sizes.length }}</em> } ▾
+      </button>
+      <div id="f-size" popover="auto" class="pop-menu">
+        @for (sz of sizes; track sz) {
+          <label class="pop-item">
+            <input type="checkbox" [checked]="s.filters.sizes.includes(sz)" (change)="toggleSizeFilter(sz)" />
+            <strong class="mono">{{ sizeMeta[sz].tshirt }}</strong>
+            <span>{{ sizeMeta[sz].label }}</span>
+            <small>{{ sizeMeta[sz].range }}</small>
+          </label>
+        }
+      </div>
+
+      <button type="button" class="filter-btn" [class.active]="s.filters.colors.length > 0" popovertarget="f-color">
+        Pierre @if (s.filters.colors.length) { <em>{{ s.filters.colors.length }}</em> } ▾
+      </button>
+      <div id="f-color" popover="auto" class="pop-menu">
+        @for (c of colors; track c) {
+          <label class="pop-item">
+            <input type="checkbox" [checked]="s.filters.colors.includes(c)" (change)="toggleColorFilter(c)" />
+            <i class="dot" [style.background]="stones[c].base"></i>
+            <span>{{ stones[c].label }}</span>
+          </label>
+        }
+      </div>
+
+      @if (s.scope !== 'common') {
+        <button type="button" class="filter-btn" [class.active]="s.filters.teams.length > 0" popovertarget="f-team">
+          Équipe @if (s.filters.teams.length) { <em>{{ s.filters.teams.length }}</em> } ▾
+        </button>
+        <div id="f-team" popover="auto" class="pop-menu">
+          <label class="pop-item">
+            <input type="checkbox" [checked]="s.filters.teams.includes(teamCommon)" (change)="toggleTeamFilter(teamCommon)" />
+            <span>Bac commun</span>
+          </label>
+          @for (t of store.teams(); track t.id) {
+            <label class="pop-item">
+              <input type="checkbox" [checked]="s.filters.teams.includes(t.id)" (change)="toggleTeamFilter(t.id)" />
+              <span>{{ t.name }}</span>
+            </label>
+          }
+        </div>
+      }
+
+      @if (metaCatalog().length > 0) {
+        <button type="button" class="filter-btn" [class.active]="activeMetaFilterCount() > 0" popovertarget="f-meta">
+          <app-icon name="tag" /> Catégories @if (activeMetaFilterCount()) { <em>{{ activeMetaFilterCount() }}</em> } ▾
+        </button>
+        <div id="f-meta" popover="auto" class="pop-menu wide">
+          @for (field of metaCatalog(); track field.normalized) {
+            <div class="pop-group">
+              <p class="pop-group-title">{{ field.key }}</p>
+              @for (val of field.values; track val) {
+                <label class="pop-item">
+                  <input
+                    type="checkbox"
+                    [checked]="isMetaFilterSelected(field.key, val)"
+                    (change)="toggleMetaFilter(field.key, val)"
+                  />
+                  <span>{{ val }}</span>
+                </label>
+              }
+              <label class="pop-item muted">
+                <input
+                  type="checkbox"
+                  [checked]="isMetaFilterSelected(field.key, emptyValue)"
+                  (change)="toggleMetaFilter(field.key, emptyValue)"
+                />
+                <span>Non renseigné</span>
+              </label>
+            </div>
+          }
+        </div>
+      }
+
+      @if (filtersActive()) {
+        <button type="button" class="reset-btn" (click)="view.resetBacklogFilters()">Réinitialiser</button>
+      }
+
+      <span class="spacer"></span>
+
+      @if (metaCatalog().length > 0) {
+        <button type="button" class="filter-btn" popovertarget="f-fields" title="Choisir les métadonnées affichées sur les projets">
+          Champs ({{ visibleMetaKeys().length }}) ▾
+        </button>
+        <div id="f-fields" popover="auto" class="pop-menu">
+          <p class="pop-group-title">Métadonnées affichées</p>
+          @for (field of metaCatalog(); track field.normalized) {
+            <label class="pop-item">
+              <input
+                type="checkbox"
+                [checked]="isMetaFieldChecked(field.key)"
+                (change)="toggleVisibleMetaField(field.key)"
+              />
+              <span>{{ field.key }}</span>
+              @if (isMetaUsedAsAxis(field.key)) {
+                <small>axe actif</small>
+              }
+            </label>
+          }
+        </div>
+      }
+    </div>
+  </header>
+
+  @if (scopeTotal() === 0) {
+    <div class="empty-state">
+      <p>Aucun projet dans ce périmètre.</p>
+      <div class="empty-actions">
+        <button type="button" class="btn btn-primary" (click)="view.newProjectFor.set({ teamId: null })">
+          <app-icon name="plus" /> Nouveau caillou
+        </button>
+        @if (s.scope === 'common') {
+          <button type="button" class="btn" (click)="setScope('all')">Voir tous les projets</button>
+        }
+      </div>
+    </div>
+  } @else if (filtered().length === 0 && s.layout === 'list') {
+    <div class="empty-state">
+      <p>Aucun projet ne correspond aux filtres actifs.</p>
+      <button type="button" class="btn" (click)="view.resetBacklogFilters()">Réinitialiser les filtres</button>
+    </div>
+  } @else if (s.layout === 'list') {
+    <app-backlog-list
+      [groups]="groups1D()"
+      [groupBy]="s.groupBy"
+      [visibleMetaKeys]="visibleMetaKeys()"
+      [showTeamState]="s.scope !== 'common'"
+      [teams]="store.teams()"
+      [selectedIds]="store.selectedIds()"
+      [collapsedKeys]="collapsedSet()"
+      [draggingIds]="draggingIds()"
+      [dropHoverKey]="dropHoverKey()"
+      (toggleCollapse)="view.toggleBacklogGroupCollapsed($event)"
+      (pick)="onPick($event)"
+      (rowPress)="onItemPress($event)"
+      (openDetails)="openDetails($event)"
+      (priorityChange)="onPriorityChange($event)"
+      (chargeChange)="onChargeChange($event)"
+    />
+  } @else {
+    <app-backlog-board
+      [matrix]="boardMatrix()"
+      [colCriterion]="s.groupBy"
+      [laneCriterion]="s.swimlaneBy"
+      [visibleMetaKeys]="visibleMetaKeys()"
+      [showTeamState]="s.scope !== 'common'"
+      [teams]="store.teams()"
+      [selectedIds]="store.selectedIds()"
+      [collapsedLanes]="collapsedSet()"
+      [draggingIds]="draggingIds()"
+      [dropHoverKey]="dropHoverKey()"
+      [canAddColumn]="canAddBoardColumn()"
+      (toggleLane)="view.toggleBacklogGroupCollapsed($event)"
+      (addColumnValue)="addBoardColumnValue($event)"
+      (pick)="onPick($event)"
+      (cardPress)="onItemPress($event)"
+      (openDetails)="openDetails($event)"
+      (priorityChange)="onPriorityChange($event)"
+      (chargeChange)="onChargeChange($event)"
+    />
+  }
+
+  <!-- Barre d'actions de lot étendues -->
+  @if (multiActive()) {
+    <div class="batch-bar" role="region" aria-label="Actions sur la sélection du backlog">
+      <span class="batch-summary">
+        <strong>{{ selectedProjects().length }}&nbsp;sélectionnés</strong> ·
+        <span class="mono">{{ selectedCharge() | number: '1.0-1' }}&nbsp;j/h</span>
+      </span>
+
+      <div class="batch-actions">
+        <button
+          type="button"
+          class="btn batch-btn"
+          [attr.aria-expanded]="batchMenu() === 'priority'"
+          (click)="toggleBatchMenu('priority')"
+        >
+          Priorité ▾
+        </button>
+        <button
+          type="button"
+          class="btn batch-btn"
+          [attr.aria-expanded]="batchMenu() === 'meta'"
+          (click)="toggleBatchMenu('meta')"
+        >
+          <app-icon name="tag" /> Catégorie ▾
+        </button>
+        @if (hasTeamProjects()) {
+          <button type="button" class="btn batch-btn" (click)="batchMoveToCommon()">
+            <app-icon name="in" /> Bac commun
+          </button>
+        }
+        @if (store.teams().length > 0) {
+          <button
+            type="button"
+            class="btn btn-primary batch-btn"
+            [attr.aria-expanded]="batchMenu() === 'place'"
+            (click)="toggleBatchMenu('place')"
+          >
+            Placer dans vase ▾
+          </button>
+          <button
+            type="button"
+            class="btn batch-btn"
+            [attr.aria-expanded]="batchMenu() === 'tray'"
+            (click)="toggleBatchMenu('tray')"
+          >
+            Bac d'attente ▾
+          </button>
+        }
+        <button type="button" class="btn danger batch-btn" (click)="batchDelete()">
+          <app-icon name="trash" /> Supprimer
+        </button>
+      </div>
+
+      <button type="button" class="btn btn-icon batch-clear" (click)="clearSelection()" title="Tout désélectionner">
+        <app-icon name="x" />
+      </button>
+
+      @if (batchMenu() === 'priority') {
+        <div class="batch-menu" role="menu">
+          <p class="batch-menu-title">Appliquer une priorité à la sélection :</p>
+          @for (pr of priorities; track pr) {
+            <button type="button" class="batch-menu-item" role="menuitem" (click)="batchSetPriority(pr)">
+              <span class="team-info">
+                <i class="dot" [style.background]="priorityMeta[pr].color"></i>
+                <strong>{{ priorityMeta[pr].label }}</strong>
+              </span>
+              <small class="mono">{{ priorityMeta[pr].short }}</small>
+            </button>
+          }
+          <button type="button" class="batch-menu-item" role="menuitem" (click)="batchSetPriority(null)">
+            <span>Aucune priorité</span>
+          </button>
+        </div>
+      }
+
+      @if (batchMenu() === 'meta') {
+        <div class="batch-menu meta-batch" role="dialog" aria-label="Catégoriser la sélection">
+          <p class="batch-menu-title">Ajouter, modifier ou retirer une catégorie :</p>
+          <input
+            type="text"
+            placeholder="Catégorie (ex. Domaine)"
+            list="batch-meta-keys"
+            [ngModel]="batchMetaKey()"
+            (ngModelChange)="batchMetaKey.set($event)"
+            autocomplete="off"
+          />
+          <datalist id="batch-meta-keys">
+            @for (c of metaCatalog(); track c.normalized) {
+              <option [value]="c.key"></option>
+            }
+          </datalist>
+          <input
+            type="text"
+            placeholder="Valeur"
+            list="batch-meta-vals"
+            [ngModel]="batchMetaVal()"
+            (ngModelChange)="batchMetaVal.set($event)"
+            (keydown.enter)="batchApplyMeta()"
+            autocomplete="off"
+          />
+          <datalist id="batch-meta-vals">
+            @for (v of batchMetaSuggestions(); track v) {
+              <option [value]="v"></option>
+            }
+          </datalist>
+          <div class="meta-batch-btns">
+            <button
+              type="button"
+              class="btn btn-primary batch-btn"
+              [disabled]="!batchMetaKey().trim() || !batchMetaVal().trim()"
+              (click)="batchApplyMeta()"
+            >
+              Appliquer
+            </button>
+            <button
+              type="button"
+              class="btn danger batch-btn"
+              [disabled]="!batchMetaKey().trim()"
+              (click)="batchRemoveMeta()"
+            >
+              Retirer la clé
+            </button>
+          </div>
+        </div>
+      }
+
+      @if (batchMenu() === 'place' || batchMenu() === 'tray') {
+        @let mode = batchMenu();
+        <div class="batch-menu" role="menu">
+          <p class="batch-menu-title">
+            {{ mode === 'place' ? 'Placer au plus tôt dans le vase de :' : "Envoyer dans le bac d'attente de :" }}
+          </p>
+          @for (c of teamChoices(); track c.team.id) {
+            <button type="button" class="batch-menu-item" role="menuitem" (click)="batchMoveToTeam(c.team.id)">
+              <span class="team-info">
+                <strong>{{ c.team.name }}</strong>
+                <small>{{ c.team.size }}&nbsp;p.</small>
+              </span>
+              <span class="team-cap" [class.ok]="c.fits" [class.ko]="!c.fits">
+                @if (c.remaining >= 0) {
+                  reste {{ c.remaining | number: '1.0-0' }}&nbsp;j/h
+                } @else {
+                  surcharge {{ -c.remaining | number: '1.0-0' }}&nbsp;j/h
+                }
+              </span>
+            </button>
+          }
+        </div>
+      }
+    </div>
+  }
+
+  <!-- Fantôme flottant du glisser-déposer inter-groupes -->
+  @if (dragGhost(); as g) {
+    <div class="drag-ghost" [style.left.px]="g.x + 14" [style.top.px]="g.y + 14" aria-hidden="true">
+      <strong>{{ g.label }}</strong>
+      <span class="mono">{{ g.charge | number: '1.0-1' }}&nbsp;j/h</span>
+    </div>
+  }
+</section>

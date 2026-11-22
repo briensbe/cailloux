@@ -5,6 +5,7 @@ import {
   Component,
   computed,
   DestroyRef,
+  effect,
   ElementRef,
   inject,
   signal,
@@ -12,8 +13,10 @@ import {
 } from '@angular/core';
 import { commonWaiting, customPeriod, PERIOD_PRESETS, periodEndExclusive, periodFigures, PeriodPreset, sumFigures } from './domain/period';
 import { addDays, addWeeks, formatShort, parseIsoDate, toIsoDate } from './domain/weeks';
+import { FileImportService } from './state/file-import.service';
 import { PlanningStore } from './state/planning.store';
 import { CELL_H, ViewService, ZOOM_MAX, ZOOM_MIN } from './state/view.service';
+import { Backlog } from './ui/backlog/backlog';
 import { Dock } from './ui/dock/dock';
 import { Etagere } from './ui/etagere/etagere';
 import { DragOverlay } from './ui/drag-overlay';
@@ -29,7 +32,7 @@ import { Toasts } from './ui/toasts';
 
 @Component({
   selector: 'app-root',
-  imports: [Reservoir, Etagere, Inspector, ProjectDialog, ImportDialog, PlanningDialog, ConfirmDeleteDialog, DragOverlay, Dock, Toasts, Icon, Stepper, DecimalPipe],
+  imports: [Reservoir, Etagere, Backlog, Inspector, ProjectDialog, ImportDialog, PlanningDialog, ConfirmDeleteDialog, DragOverlay, Dock, Toasts, Icon, Stepper, DecimalPipe],
   templateUrl: './app.html',
   styleUrl: './app.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -46,6 +49,7 @@ import { Toasts } from './ui/toasts';
 export class App {
   protected readonly store = inject(PlanningStore);
   protected readonly view = inject(ViewService);
+  private readonly fileImport = inject(FileImportService);
   protected readonly cellH = CELL_H;
   protected readonly zoomMin = ZOOM_MIN;
   protected readonly zoomMax = ZOOM_MAX;
@@ -89,6 +93,11 @@ export class App {
   });
 
   constructor() {
+    effect(() => {
+      if (this.view.mode() === 'backlog') {
+        document.documentElement.style.setProperty('--dock-h', '0px');
+      }
+    });
     // Le mode « tout voir » a besoin de la largeur réellement disponible pour les vases.
     const destroyRef = inject(DestroyRef);
     afterNextRender(() => {
@@ -103,6 +112,13 @@ export class App {
       observer.observe(bar);
       destroyRef.onDestroy(() => observer.disconnect());
     });
+  }
+
+  protected onBacklogFilePicked(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (file) void this.fileImport.open(file);
   }
 
   protected setZoom(event: Event): void {
@@ -159,6 +175,7 @@ export class App {
       this.view.openInspector(id);
       return;
     }
+    if (this.view.mode() === 'backlog') return;
     const arrows: Record<string, [number, number]> = {
       ArrowLeft: [-1, 0],
       ArrowRight: [1, 0],

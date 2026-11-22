@@ -1,7 +1,10 @@
 @if (view.showInspector() && project(); as p) {
   <aside class="panel" [style.--stone]="stones[p.color].base" aria-label="Détail du projet">
     <header class="top">
-      <span class="kind"><i></i>{{ kind() }}</span>
+      <span class="kind">
+        <i></i>
+        <strong class="tshirt">{{ sizeInfo().tshirt }}</strong> · {{ sizeInfo().label }}
+      </span>
       <button type="button" class="btn btn-icon" (click)="view.closeInspector()" aria-label="Fermer">
         <app-icon name="x" />
       </button>
@@ -103,6 +106,33 @@
     </section>
 
     <section>
+      <span class="label">Priorité</span>
+      <div class="prio-choices" role="group" aria-label="Priorité du projet">
+        <button
+          type="button"
+          class="prio-chip none"
+          [attr.aria-pressed]="!p.priority"
+          (click)="setPriority(null)"
+        >
+          Aucune
+        </button>
+        @for (pr of priorities; track pr) {
+          @let info = priorityMeta[pr];
+          <button
+            type="button"
+            class="prio-chip"
+            [style.--prio-color]="info.color"
+            [style.--prio-bg]="info.bg"
+            [attr.aria-pressed]="p.priority === pr"
+            (click)="setPriority(pr)"
+          >
+            {{ info.label }}
+          </button>
+        }
+      </div>
+    </section>
+
+    <section>
       <span class="label">Pierre</span>
       <div class="swatches">
         @for (c of colors; track c) {
@@ -150,19 +180,81 @@
       }
     </section>
 
-    @if (meta().length > 0) {
-      <details class="meta">
-        <summary>
-          Métadonnées <span>({{ meta().length }})</span>
-        </summary>
-        <dl>
-          @for (m of meta(); track m[0]) {
-            <dt>{{ m[0] }}</dt>
-            <dd>{{ m[1] }}</dd>
+    <details class="meta" [open]="meta().length > 0">
+      <summary>
+        Métadonnées / Catégories <span>({{ meta().length }})</span>
+      </summary>
+      <div class="meta-list">
+        @for (m of meta(); track m[0]) {
+          <div class="meta-row">
+            <label class="meta-key" [for]="'meta-' + $index">{{ m[0] }}</label>
+            <div class="meta-input-row">
+              <input
+                [id]="'meta-' + $index"
+                type="text"
+                [value]="m[1]"
+                [attr.list]="'meta-vals-' + $index"
+                (change)="updateMeta(m[0], $event)"
+                (keydown.enter)="$any($event.target).blur()"
+                spellcheck="false"
+              />
+              <datalist [id]="'meta-vals-' + $index">
+                @for (v of valuesForKey(m[0]); track v) {
+                  <option [value]="v"></option>
+                }
+              </datalist>
+              <button
+                type="button"
+                class="meta-del"
+                (click)="removeMeta(m[0])"
+                [title]="'Supprimer ' + m[0]"
+                [attr.aria-label]="'Supprimer ' + m[0]"
+              >
+                ×
+              </button>
+            </div>
+          </div>
+        }
+      </div>
+      <form class="meta-add" (ngSubmit)="addMeta()">
+        <input
+          type="text"
+          name="metaKey"
+          placeholder="Catégorie (ex. Domaine)"
+          list="inspector-meta-keys"
+          [ngModel]="newMetaKey()"
+          (ngModelChange)="newMetaKey.set($event)"
+          autocomplete="off"
+        />
+        <datalist id="inspector-meta-keys">
+          @for (c of metaCatalog(); track c.normalized) {
+            <option [value]="c.key"></option>
           }
-        </dl>
-      </details>
-    }
+        </datalist>
+        <input
+          type="text"
+          name="metaVal"
+          placeholder="Valeur"
+          list="inspector-meta-new-vals"
+          [ngModel]="newMetaVal()"
+          (ngModelChange)="newMetaVal.set($event)"
+          autocomplete="off"
+        />
+        <datalist id="inspector-meta-new-vals">
+          @for (v of newMetaSuggestions(); track v) {
+            <option [value]="v"></option>
+          }
+        </datalist>
+        <button
+          type="submit"
+          class="btn meta-add-btn"
+          [disabled]="!newMetaKey().trim() || !newMetaVal().trim()"
+          title="Ajouter cette catégorie"
+        >
+          <app-icon name="plus" />
+        </button>
+      </form>
+    </details>
 
     <footer>
       @if (p.teamId === null) {

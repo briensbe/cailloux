@@ -4,6 +4,16 @@
   }
   <span class="name">{{ project().name }}</span>
   <span class="meta">
+    @if (priority(); as pr) {
+      <span
+        class="prio-badge"
+        [style.--prio-color]="pr.color"
+        [style.--prio-bg]="pr.bg"
+        [title]="'Priorité : ' + pr.label"
+      >
+        {{ pr.short }}
+      </span>
+    }
     <strong>{{ dims().charge | number: '1.0-1' }}&nbsp;j/h</strong>
     <span class="shape">{{ dims().persons }}&nbsp;p × {{ dims().weeks }}&nbsp;sem</span>
   </span>

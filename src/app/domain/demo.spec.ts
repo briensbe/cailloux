@@ -24,4 +24,12 @@ describe('demo', () => {
     expect(placed.some(({ r }) => outsideSide(r, state.window.weeks) === 'after')).toBe(true);
     expect(state.projects.some((p) => p.start === null)).toBe(true);
   });
+
+  it('peuple le bac commun avec des priorités et des métadonnées d’exemple', () => {
+    const common = state.projects.filter((p) => p.teamId === null);
+    expect(common.length).toBeGreaterThanOrEqual(5);
+    expect(common.every((p) => p.start === null && p.row === null)).toBe(true);
+    expect(common.some((p) => p.priority === 'critical')).toBe(true);
+    expect(common.some((p) => p.meta?.['Domaine'] && p.meta?.['Statut'])).toBe(true);
+  });
 });

@@ -1,0 +1,208 @@
+@let m = matrix();
+<div class="board-scroll">
+  <div class="board-grid" [style.--cols]="m.columns.length" [class.with-add]="canAddColumn()">
+    <!-- En-têtes des colonnes -->
+    <div class="col-heads">
+      @for (col of m.columns; track col.value) {
+        <header class="col-head" [class.no-drop]="!col.droppable">
+          <div class="col-title-row">
+            @if (col.accent) {
+              <i class="dot" [style.background]="col.accent"></i>
+            }
+            <strong>{{ col.label }}</strong>
+            @if (col.sublabel) {
+              <small>{{ col.sublabel }}</small>
+            }
+          </div>
+          <span class="col-metrics">
+            {{ col.count }} · <span class="mono">{{ col.charge | number: '1.0-1' }}&nbsp;j/h</span>
+          </span>
+        </header>
+      }
+
+      @if (canAddColumn()) {
+        <div class="col-head add-col">
+          @if (addingCol()) {
+            <form class="add-form" (ngSubmit)="submitNewColumn()">
+              <input
+                type="text"
+                name="newCol"
+                placeholder="Nom de la valeur…"
+                [ngModel]="newColValue()"
+                (ngModelChange)="newColValue.set($event)"
+                (keydown.escape)="cancelNewColumn()"
+                autofocus
+              />
+              <div class="add-actions">
+                <button type="submit" class="btn btn-primary btn-xs" [disabled]="!newColValue().trim()">
+                  Ajouter
+                </button>
+                <button type="button" class="btn btn-ghost btn-xs" (click)="cancelNewColumn()">
+                  Annuler
+                </button>
+              </div>
+            </form>
+          } @else {
+            <button
+              type="button"
+              class="add-trigger"
+              (click)="addingCol.set(true)"
+              title="Créer une nouvelle colonne pour cette catégorie"
+            >
+              <app-icon name="plus" /> Nouvelle valeur
+            </button>
+          }
+        </div>
+      }
+    </div>
+
+    <!-- Bandes (1 bande unique sans swimlanes, ou 1 bande par swimlane) -->
+    @for (lane of m.lanes; track lane.value) {
+      @let collapsed = hasSwimlanes() && isLaneCollapsed(lane.value);
+      <section class="swimlane" [class.is-collapsed]="collapsed">
+        @if (hasSwimlanes()) {
+          <header class="lane-head">
+            <button
+              type="button"
+              class="lane-toggle"
+              (click)="toggleLane.emit(laneCollapseKey(lane.value))"
+              [attr.aria-expanded]="!collapsed"
+            >
+              <span class="chev" [class.closed]="collapsed">▾</span>
+              @if (lane.accent) {
+                <i class="dot" [style.background]="lane.accent"></i>
+              }
+              <strong>{{ lane.label }}</strong>
+              @if (lane.sublabel) {
+                <small>{{ lane.sublabel }}</small>
+              }
+            </button>
+            <span class="lane-metrics">
+              {{ lane.count }} {{ lane.count > 1 ? 'projets' : 'projet' }} ·
+              <span class="mono">{{ lane.charge | number: '1.0-1' }}&nbsp;j/h</span>
+            </span>
+          </header>
+        }
+
+        @if (!collapsed) {
+          <div class="lane-cells">
+            @for (cell of lane.cells; track cell.value) {
+              @let dk = cellDropKey(lane.value, cell.value);
+              @let canDrop = colDroppable();
+              <div
+                class="cell"
+                [class.is-over]="dropHoverKey() === dk"
+                [class.no-drop]="!canDrop"
+                [attr.data-backlog-drop]="canDrop ? '1' : null"
+                [attr.data-drop-key]="canDrop ? dk : null"
+                [attr.data-drop-primary-criterion]="canDrop ? colCriterion() : null"
+                [attr.data-drop-primary-value]="canDrop ? cell.value : null"
+                [attr.data-drop-secondary-criterion]="canDrop && laneDroppable() ? laneCriterion() : null"
+                [attr.data-drop-secondary-value]="canDrop && laneDroppable() ? lane.value : null"
+              >
+                @for (p of cell.projects; track p.id) {
+                  @let picked = isSelected(p.id);
+                  @let size = sizeOf(p);
+                  @let prio = p.priority ? priorityMeta[p.priority] : null;
+                  <article
+                    class="card"
+                    tabindex="0"
+                    [class.is-selected]="picked"
+                    [class.is-dragging]="isDragging(p.id)"
+                    [style.--stone]="stones[p.color].base"
+                    (pointerdown)="onCardPointerDown($event, p)"
+                    (dblclick)="openDetails.emit(p)"
+                    (keydown.enter)="openDetails.emit(p)"
+                  >
+                    <div class="card-top">
+                      <button
+                        type="button"
+                        class="pick"
+                        [class.checked]="picked"
+                        (click)="onPick($event, p)"
+                        [attr.aria-pressed]="picked"
+                        [attr.aria-label]="'Sélectionner ' + p.name"
+                      >
+                        @if (picked) {
+                          ✓
+                        }
+                      </button>
+                      <span class="card-name" [title]="p.name">{{ p.name }}</span>
+                      <button
+                        type="button"
+                        class="open-btn"
+                        (click)="$event.stopPropagation(); openDetails.emit(p)"
+                        title="Ouvrir le détail dans l'Inspecteur"
+                        [attr.aria-label]="'Détails de ' + p.name"
+                      >
+                        ···
+                      </button>
+                    </div>
+
+                    <div class="card-metrics">
+                      <select
+                        class="prio-select"
+                        [class.has-prio]="prio !== null"
+                        [style.--prio-color]="prio?.color ?? null"
+                        [style.--prio-bg]="prio?.bg ?? null"
+                        [value]="p.priority ?? ''"
+                        (change)="onPrioritySelect(p, $event)"
+                        [attr.aria-label]="'Priorité de ' + p.name"
+                      >
+                        <option value="" [selected]="!p.priority">—</option>
+                        @for (pr of priorities; track pr) {
+                          <option [value]="pr" [selected]="p.priority === pr">
+                            {{ priorityMeta[pr].short }} · {{ priorityMeta[pr].label }}
+                          </option>
+                        }
+                      </select>
+
+                      <span class="size-pill" [title]="size.tshirt + ' · ' + size.label + ' (' + size.range + ')'">
+                        {{ size.tshirt }}
+                      </span>
+
+                      <label class="charge-edit" title="Modifier la charge en j/h">
+                        <input
+                          type="number"
+                          min="0.5"
+                          step="0.5"
+                          [value]="p.charge"
+                          (change)="onChargeCommit(p, $event)"
+                          (keydown.enter)="$any($event.target).blur()"
+                          [attr.aria-label]="'Charge de ' + p.name + ' en j/h'"
+                        />
+                        <span>j/h</span>
+                      </label>
+                    </div>
+
+                    @if (showTeamState() || visibleMetaKeys().length > 0) {
+                      <div class="card-badges">
+                        @if (showTeamState()) {
+                          @let t = teamLabel(p);
+                          <span class="badge team-badge" [class.placed]="t.placed">{{ t.text }}</span>
+                        }
+                        @for (key of visibleMetaKeys(); track key) {
+                          @if (metaVal(p, key); as val) {
+                            <span class="badge" [title]="key + ' : ' + val">
+                              <em>{{ key }}</em> {{ val }}
+                            </span>
+                          }
+                        }
+                      </div>
+                    }
+                  </article>
+                } @empty {
+                  <span class="empty-cell">{{ canDrop ? 'Déposer ici' : 'Calculé par charge' }}</span>
+                }
+              </div>
+            }
+
+            @if (canAddColumn()) {
+              <div class="cell ghost-col" aria-hidden="true"></div>
+            }
+          </div>
+        }
+      </section>
+    }
+  </div>
+</div>

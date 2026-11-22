@@ -38,6 +38,44 @@ export const STONES: Record<StoneColor, { label: string; base: string; ink: stri
   sandstone: { label: 'Grès', base: '#c9ae84', ink: '#2c2210' },
 };
 
+export const PRIORITIES = ['critical', 'high', 'normal', 'low'] as const;
+
+export type Priority = (typeof PRIORITIES)[number];
+
+export interface PriorityInfo {
+  label: string;
+  short: string;
+  /** Rang décroissant : plus il est grand, plus la priorité est élevée. */
+  rank: number;
+  color: string;
+  bg: string;
+}
+
+export const PRIORITY_META: Record<Priority, PriorityInfo> = {
+  critical: { label: 'Critique', short: 'P1', rank: 4, color: '#b43528', bg: '#fae7e4' },
+  high: { label: 'Haute', short: 'P2', rank: 3, color: '#c06014', bg: '#fcede0' },
+  normal: { label: 'Normale', short: 'P3', rank: 2, color: '#2b6696', bg: '#e6f1fa' },
+  low: { label: 'Basse', short: 'P4', rank: 1, color: '#58666e', bg: '#eceff0' },
+};
+
+export const STONE_SIZES = ['xl', 'l', 'm', 's'] as const;
+
+export type StoneSize = (typeof STONE_SIZES)[number];
+
+export interface StoneSizeInfo {
+  id: StoneSize;
+  tshirt: string;
+  label: string;
+  range: string;
+}
+
+export const STONE_SIZE_META: Record<StoneSize, StoneSizeInfo> = {
+  xl: { id: 'xl', tshirt: 'XL', label: 'Gros caillou', range: '≥ 60 j/h' },
+  l: { id: 'l', tshirt: 'L', label: 'Caillou', range: '20 – 59 j/h' },
+  m: { id: 'm', tshirt: 'M', label: 'Gravier', range: '5 – 19 j/h' },
+  s: { id: 's', tshirt: 'S', label: 'Sable', range: '< 5 j/h' },
+};
+
 /** Effectif maximal d'une équipe ; borne aussi les personnes d'un projet sans équipe. */
 export const MAX_TEAM_SIZE = 30;
 
@@ -62,14 +100,15 @@ export interface Project {
   persons: number;
   mode: LoadMode;
   color: StoneColor;
+  /** Priorité discrète facultative (`undefined` = Non définie). */
+  priority?: Priority;
   /** Lundi de la semaine de début (ISO `yyyy-mm-dd`). `null` = la brique attend dans le bac. */
   start: string | null;
   /** Première ligne occupée en partant du fond du vase. `null` = dans le bac. */
   row: number | null;
   /**
-   * Colonnes d'origine d'un projet importé, sous leur en-tête tel qu'écrit dans le fichier
-   * (« Code Projet », « Statut »…). Transportées sans être interprétées, jamais modifiées.
-   * Absent pour un projet créé à la main.
+   * Métadonnées et catégories libres (`Clé → Valeur`), issues d'un import ou ajoutées/éditées
+   * à la main (ex. `Statut`, `Domaine`, `Chef de Projet`). Absent si vide.
    */
   meta?: Record<string, string>;
 }
@@ -89,12 +128,17 @@ export interface PlanningState {
   projects: Project[];
 }
 
+/** Palier de taille (Caillou + équivalence T-shirt agile) d'après la charge en j/h. */
+export function stoneSize(charge: number): StoneSizeInfo {
+  if (charge >= 60) return STONE_SIZE_META.xl;
+  if (charge >= 20) return STONE_SIZE_META.l;
+  if (charge >= 5) return STONE_SIZE_META.m;
+  return STONE_SIZE_META.s;
+}
+
 /** Le vocabulaire de la métaphore, selon la taille du projet. */
 export function stoneKind(charge: number): string {
-  if (charge >= 60) return 'Gros caillou';
-  if (charge >= 20) return 'Caillou';
-  if (charge >= 5) return 'Gravier';
-  return 'Sable';
+  return stoneSize(charge).label;
 }
 
 export function newId(prefix: string): string {

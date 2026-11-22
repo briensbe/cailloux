@@ -10,14 +10,12 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { findNameColumn } from '../../domain/import';
-import { parsePlanningExport } from '../../domain/planning-export';
+import { compareByPriorityThenCharge } from '../../domain/backlog';
 import { Project } from '../../domain/model';
 import { commonWaiting, periodFigures } from '../../domain/period';
 import { DragService } from '../../state/drag.service';
+import { FileImportService } from '../../state/file-import.service';
 import { PlanningStore } from '../../state/planning.store';
-import { readFirstSheet, XlsxError } from '../../io/xlsx';
-import { ToastService } from '../../state/toast.service';
 import { ViewService } from '../../state/view.service';
 import { Brick } from '../brick/brick';
 import { Icon } from '../icon';
@@ -63,13 +61,16 @@ export class Dock {
   protected readonly store = inject(PlanningStore);
   protected readonly view = inject(ViewService);
   protected readonly dnd = inject(DragService);
-  private readonly toast = inject(ToastService);
+  private readonly fileImport = inject(FileImportService);
 
   private readonly hostEl = inject<ElementRef<HTMLElement>>(ElementRef);
   private lastAnchorId: string | null = null;
 
-  /** Les gros cailloux d'abord. */
-  protected readonly projects = computed(() => [...this.store.commonProjects()].sort((a, b) => b.charge - a.charge));
+  /** Priorités d'abord, puis gros cailloux d'abord. */
+  protected readonly projects = computed(() =>
+    [...this.store.commonProjects()].sort(compareByPriorityThenCharge),
+  );
+  protected readonly canImport = computed(() => this.view.mode() === 'vases');
   protected readonly selectedProjects = computed(() => {
     const ids = this.store.selectedIds();
     return this.store.projects().filter((p) => ids.has(p.id));
@@ -241,7 +242,7 @@ export class Dock {
   // ---------------------------------------------------------------- Import de fichier
 
   protected onFileOver(event: DragEvent): void {
-    if (!hasFiles(event)) return;
+    if (!this.canImport() || !hasFiles(event)) return;
     // Sans preventDefault(), le navigateur refuse le dépôt.
     event.preventDefault();
     event.dataTransfer!.dropEffect = 'copy';
@@ -256,10 +257,10 @@ export class Dock {
 
   protected onFileDrop(event: DragEvent): void {
     this.fileOver.set(false);
-    if (!hasFiles(event)) return;
+    if (!this.canImport() || !hasFiles(event)) return;
     event.preventDefault();
     const file = event.dataTransfer!.files[0];
-    if (file) void this.open(file);
+    if (file) void this.fileImport.open(file);
   }
 
   protected onFilePicked(event: Event): void {
@@ -267,7 +268,7 @@ export class Dock {
     const file = input.files?.[0];
     // Remis à vide pour pouvoir choisir deux fois de suite le même fichier.
     input.value = '';
-    if (file) void this.open(file);
+    if (file) void this.fileImport.open(file);
   }
 
   /**
@@ -278,43 +279,6 @@ export class Dock {
     if (!hasFiles(event) || event.defaultPrevented) return;
     event.preventDefault();
     if (event.type === 'dragover') event.dataTransfer!.dropEffect = 'none';
-  }
-
-  private async open(file: File): Promise<void> {
-    if (file.name.toLowerCase().endsWith('.json')) return this.openPlanning(file);
-    let table: string[][];
-    try {
-      table = await readFirstSheet(await file.arrayBuffer());
-    } catch (e) {
-      this.toast.show(e instanceof XlsxError ? e.message : `« ${file.name} » n'a pas pu être lu.`);
-      return;
-    }
-    if (findNameColumn(table[0] ?? []) === null) {
-      this.toast.show('Aucune colonne de nom (« Nom Projet » ou « Nom ») dans la première feuille du fichier.');
-      return;
-    }
-    if (table.length < 2) {
-      this.toast.show('Le fichier ne contient aucun projet.');
-      return;
-    }
-    this.view.importSource.set({ fileName: file.name, table });
-  }
-
-  /** Un export JSON de planification : on le lit, puis l'aperçu de comparaison s'ouvre. */
-  private async openPlanning(file: File): Promise<void> {
-    let data: unknown;
-    try {
-      data = JSON.parse(await file.text());
-    } catch {
-      this.toast.show(`« ${file.name} » n'a pas pu être lu : ce n'est pas un fichier JSON valide.`);
-      return;
-    }
-    const planning = parsePlanningExport(data);
-    if (!planning) {
-      this.toast.show(`« ${file.name} » n'est pas un export de planification (listes « projets » et « equipes » attendues).`);
-      return;
-    }
-    this.view.planningSource.set({ fileName: file.name, export: planning });
   }
 }
 

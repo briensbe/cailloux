@@ -83,6 +83,33 @@
           </div>
 
           <div class="field">
+            <span class="label">Priorité <small>(facultative)</small></span>
+            <div class="prio-choices" role="group" aria-label="Priorité">
+              <button
+                type="button"
+                class="prio-chip none"
+                [attr.aria-pressed]="priority() === null"
+                (click)="priority.set(null)"
+              >
+                Aucune
+              </button>
+              @for (pr of priorities; track pr) {
+                @let info = priorityMeta[pr];
+                <button
+                  type="button"
+                  class="prio-chip"
+                  [style.--prio-color]="info.color"
+                  [style.--prio-bg]="info.bg"
+                  [attr.aria-pressed]="priority() === pr"
+                  (click)="priority.set(pr)"
+                >
+                  {{ info.label }}
+                </button>
+              }
+            </div>
+          </div>
+
+          <div class="field">
             <span class="label">Pierre</span>
             <div class="swatches">
               @for (c of colors; track c) {
@@ -122,7 +149,9 @@
             </div>
           }
           <figcaption>
-            <span class="kind">{{ kind() }}</span>
+            <span class="kind">
+              <strong class="tshirt">{{ sizeInfo().tshirt }}</strong> · {{ sizeInfo().label }}
+            </span>
             <span class="shape">
               <strong>{{ dims().persons }}</strong> pers. pendant
               <strong>{{ dims().weeks }}</strong> sem.

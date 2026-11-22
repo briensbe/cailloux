@@ -1,10 +1,12 @@
 import { computed, effect, inject, Injectable, signal } from '@angular/core';
+import { BacklogDropPatch, canonicalMetaKey } from '../domain/backlog';
 import { Dims, fitToTeam, initialDims } from '../domain/capacity';
 import { demoState } from '../domain/demo';
 import { ImportDraft } from '../domain/import';
+import { headerKey } from '../domain/names';
 import { applyPlanning, PlanningReview } from '../domain/planning-review';
 import { Bounds, canOccupy, Cell, compact, findFirstFit, findNearestFree, Occupancy, Rect, Size } from '../domain/geometry';
-import { MAX_TEAM_SIZE, newId, PlanningState, Project, StoneColor, STONE_COLORS, Team } from '../domain/model';
+import { MAX_TEAM_SIZE, newId, PlanningState, Priority, Project, StoneColor, STONE_COLORS, Team } from '../domain/model';
 import { effectiveWindowStart, extensionToFit, isOverflowing, outsideSide, toWindowRect } from '../domain/window';
 import { addWeeks, currentMonday, weeksBetween } from '../domain/weeks';
 import { ToastService } from './toast.service';
@@ -14,7 +16,7 @@ const STORAGE_KEY = 'cailloux.state.v2';
 const HISTORY_LIMIT = 80;
 const TEAM_NAMES = ['Galets', 'Silex', 'Basalte', 'Quartz', 'Granit', 'Ardoise', 'Obsidienne', 'Jaspe', 'Agate', 'Onyx'];
 
-export type ProjectDraft = Pick<Project, 'name' | 'charge' | 'persons' | 'mode' | 'color'>;
+export type ProjectDraft = Pick<Project, 'name' | 'charge' | 'persons' | 'mode' | 'color' | 'priority'>;
 
 /**
  * La source de vérité de l'application.
@@ -253,9 +255,11 @@ export class PlanningStore {
    * Sans équipe (`teamId = null`), il va directement au bac commun, sans chercher de place.
    */
   addProject(teamId: string | null, draft: ProjectDraft, extend = false): void {
+    const priorityPart = draft.priority ? { priority: draft.priority } : {};
     if (teamId === null) {
       const project: Project = {
         ...draft,
+        ...priorityPart,
         ...initialDims(draft.charge, Math.min(draft.persons, MAX_TEAM_SIZE)),
         id: newId('p'),
         teamId: null,
@@ -263,6 +267,7 @@ export class PlanningStore {
         start: null,
         row: null,
       };
+      if (!draft.priority) delete project.priority;
       this.commit({ ...this.current(), projects: [...this.projects(), project] });
       this.select(project.id);
       return;
@@ -282,6 +287,7 @@ export class PlanningStore {
     }
     const project: Project = {
       ...draft,
+      ...priorityPart,
       ...dims,
       id: newId('p'),
       teamId,
@@ -289,6 +295,7 @@ export class PlanningStore {
       start: cell ? this.startAt(cell.col) : null,
       row: cell?.row ?? null,
     };
+    if (!draft.priority) delete project.priority;
     this.commit({ ...this.current(), window, projects: [...this.projects(), project] });
     this.select(project.id);
     if (cell) {
@@ -302,6 +309,201 @@ export class PlanningStore {
     const p = this.project(id);
     if (!p || Object.entries(patch).every(([k, v]) => p[k as keyof Project] === v)) return;
     this.commit(this.withProject(id, (pr) => ({ ...pr, ...patch })));
+  }
+
+  setProjectPriority(id: string, priority: Priority | null): void {
+    this.setProjectsPriority([id], priority, false);
+  }
+
+  /** Définit ou efface la priorité d'un ou plusieurs projets en une seule transaction annulable. */
+  setProjectsPriority(ids: readonly string[], priority: Priority | null, notify = ids.length > 1): void {
+    const idSet = new Set(ids);
+    const next = priority ?? undefined;
+    let changed = 0;
+    const projects = this.projects().map((p) => {
+      if (!idSet.has(p.id) || p.priority === next) return p;
+      changed++;
+      if (next) return { ...p, priority: next };
+      const copy = { ...p };
+      delete copy.priority;
+      return copy;
+    });
+    if (changed === 0) return;
+    this.commit({ ...this.current(), projects });
+    if (notify) {
+      this.toast.show(
+        changed === 1 ? 'Priorité mise à jour.' : `Priorité mise à jour sur ${changed} projets.`,
+        { label: 'Annuler', run: () => this.undo() },
+      );
+    }
+  }
+
+  setProjectMeta(id: string, rawKey: string, rawValue: string): void {
+    this.setProjectsMeta([id], rawKey, rawValue, false);
+  }
+
+  /** Définit une métadonnée/catégorie sur un ou plusieurs projets (clé canonique via `headerKey`). */
+  setProjectsMeta(ids: readonly string[], rawKey: string, rawValue: string, notify = ids.length > 1): void {
+    const key = canonicalMetaKey(this.projects(), rawKey);
+    if (!key) return;
+    const value = rawValue.trim();
+    if (!value) {
+      this.removeProjectsMeta(ids, key, notify);
+      return;
+    }
+    const norm = headerKey(key);
+    const idSet = new Set(ids);
+    let changed = 0;
+    const projects = this.projects().map((p) => {
+      if (!idSet.has(p.id)) return p;
+      const nextMeta = setMetaEntry(p.meta, key, norm, value);
+      if (!nextMeta) return p;
+      changed++;
+      return { ...p, meta: nextMeta };
+    });
+    if (changed === 0) return;
+    this.commit({ ...this.current(), projects });
+    if (notify) {
+      this.toast.show(`« ${key} : ${value} » appliqué à ${changed} ${changed > 1 ? 'projets' : 'projet'}.`, {
+        label: 'Annuler',
+        run: () => this.undo(),
+      });
+    }
+  }
+
+  removeProjectMeta(id: string, rawKey: string): void {
+    this.removeProjectsMeta([id], rawKey, false);
+  }
+
+  /** Retire une métadonnée/catégorie sur un ou plusieurs projets en une seule transaction annulable. */
+  removeProjectsMeta(ids: readonly string[], rawKey: string, notify = ids.length > 1): void {
+    const norm = headerKey(rawKey);
+    if (!norm) return;
+    const idSet = new Set(ids);
+    let changed = 0;
+    const projects = this.projects().map((p) => {
+      if (!idSet.has(p.id) || !p.meta) return p;
+      const nextMeta = removeMetaEntry(p.meta, norm);
+      if (nextMeta === undefined) return p;
+      changed++;
+      if (nextMeta === null) {
+        const copy = { ...p };
+        delete copy.meta;
+        return copy;
+      }
+      return { ...p, meta: nextMeta };
+    });
+    if (changed === 0) return;
+    this.commit({ ...this.current(), projects });
+    if (notify) {
+      this.toast.show(`Catégorie « ${rawKey.trim()} » retirée de ${changed} ${changed > 1 ? 'projets' : 'projet'}.`, {
+        label: 'Annuler',
+        run: () => this.undo(),
+      });
+    }
+  }
+
+  /**
+   * Applique un glisser-déposer inter-groupes du Backlog (1 ou 2 axes) en une seule transaction annulable.
+   * Sur l'axe `team`, tout projet est envoyé au bac d'attente de l'équipe cible (ou au bac commun), sans dates.
+   */
+  applyBacklogDrop(ids: readonly string[], patch: BacklogDropPatch): void {
+    const idSet = new Set(ids);
+    if (idSet.size === 0) return;
+    const targetTeam = typeof patch.teamId === 'string' ? this.team(patch.teamId) : null;
+    if (typeof patch.teamId === 'string' && !targetTeam) return;
+
+    const existingProjects = this.projects();
+    const resolvedSet = patch.metaSet
+      ? Object.entries(patch.metaSet)
+          .map(([k, v]) => ({ key: canonicalMetaKey(existingProjects, k), value: v.trim() }))
+          .filter((e) => e.key !== '' && e.value !== '')
+      : [];
+    const resolvedRemove = (patch.metaRemove ?? []).map(headerKey).filter(Boolean);
+
+    let changed = 0;
+    const projects = existingProjects.map((p) => {
+      if (!idSet.has(p.id)) return p;
+      let next = p;
+      let dirty = false;
+
+      if (patch.priority !== undefined) {
+        const want = patch.priority ?? undefined;
+        if (next.priority !== want) {
+          dirty = true;
+          if (want) next = { ...next, priority: want };
+          else {
+            const copy = { ...next };
+            delete copy.priority;
+            next = copy;
+          }
+        }
+      }
+
+      if (patch.color !== undefined && next.color !== patch.color) {
+        dirty = true;
+        next = { ...next, color: patch.color };
+      }
+
+      if (patch.teamId !== undefined) {
+        if (patch.teamId === null) {
+          if (next.teamId !== null || next.start !== null || next.row !== null) {
+            dirty = true;
+            next = { ...next, teamId: null, start: null, row: null };
+          }
+        } else if (targetTeam) {
+          const dims = fitToTeam(next, targetTeam.size);
+          if (
+            next.teamId !== targetTeam.id ||
+            next.start !== null ||
+            next.row !== null ||
+            dims.weeks !== next.weeks ||
+            dims.persons !== next.persons
+          ) {
+            dirty = true;
+            next = { ...next, ...dims, teamId: targetTeam.id, start: null, row: null };
+          }
+        }
+      }
+
+      for (const { key, value } of resolvedSet) {
+        const updated = setMetaEntry(next.meta, key, headerKey(key), value);
+        if (updated) {
+          dirty = true;
+          next = { ...next, meta: updated };
+        }
+      }
+
+      for (const norm of resolvedRemove) {
+        if (!next.meta) continue;
+        const updated = removeMetaEntry(next.meta, norm);
+        if (updated !== undefined) {
+          dirty = true;
+          if (updated === null) {
+            const copy = { ...next };
+            delete copy.meta;
+            next = copy;
+          } else {
+            next = { ...next, meta: updated };
+          }
+        }
+      }
+
+      if (dirty) changed++;
+      return next;
+    });
+
+    if (changed === 0) return;
+    this.commit({ ...this.current(), projects });
+    if (patch.teamId !== undefined) {
+      const dest = targetTeam ? `le bac d'attente de ${targetTeam.name}` : 'le bac commun';
+      this.toast.show(`${changed} ${changed > 1 ? 'projets envoyés' : 'projet envoyé'} dans ${dest}.`, {
+        label: 'Annuler',
+        run: () => this.undo(),
+      });
+    } else if (changed > 1) {
+      this.toast.show(`${changed} projets mis à jour.`, { label: 'Annuler', run: () => this.undo() });
+    }
   }
 
   /**
@@ -581,9 +783,10 @@ export class PlanningStore {
         name: d.name,
         mode: 'fixed',
         color: d.color,
+        ...(d.priority ? { priority: d.priority } : {}),
         start: null,
         row: null,
-        meta: d.meta,
+        ...(Object.keys(d.meta).length > 0 ? { meta: d.meta } : {}),
       }),
     );
     this.commit({ ...this.current(), projects: [...this.projects(), ...created] });
@@ -700,4 +903,48 @@ function saveState(state: PlanningState): void {
   } catch {
     // Quota dépassé ou stockage désactivé : l'application reste utilisable, sans persistance.
   }
+}
+
+/** Retourne un nouvel objet `meta` avec `key = value`, ou `null` si aucun changement. */
+function setMetaEntry(
+  meta: Record<string, string> | undefined,
+  key: string,
+  norm: string,
+  value: string,
+): Record<string, string> | null {
+  const prev = meta ?? {};
+  const existingKeys = Object.keys(prev).filter((k) => headerKey(k) === norm);
+  if (existingKeys.length === 1 && existingKeys[0] === key && prev[key] === value) return null;
+  const next: Record<string, string> = {};
+  let inserted = false;
+  for (const [k, v] of Object.entries(prev)) {
+    if (headerKey(k) === norm) {
+      if (!inserted) {
+        next[key] = value;
+        inserted = true;
+      }
+      continue;
+    }
+    next[k] = v;
+  }
+  if (!inserted) next[key] = value;
+  return next;
+}
+
+/** Retourne `undefined` si la clé n'existait pas, `null` si `meta` devient vide, sinon le nouvel objet. */
+function removeMetaEntry(
+  meta: Record<string, string>,
+  norm: string,
+): Record<string, string> | null | undefined {
+  let removed = false;
+  const next: Record<string, string> = {};
+  for (const [k, v] of Object.entries(meta)) {
+    if (headerKey(k) === norm) {
+      removed = true;
+      continue;
+    }
+    next[k] = v;
+  }
+  if (!removed) return undefined;
+  return Object.keys(next).length > 0 ? next : null;
 }

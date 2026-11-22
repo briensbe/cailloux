@@ -1,5 +1,6 @@
 import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { compareByPriorityThenCharge } from '../../domain/backlog';
 import { Dims, freeResize, walkDims, withPersons, withWeeks } from '../../domain/capacity';
 import { largestFreeRect, Occupancy, Rect } from '../../domain/geometry';
 import { MAX_TEAM_SIZE, Project, STONES, Team } from '../../domain/model';
@@ -43,11 +44,11 @@ export class Reservoir {
 
   protected readonly windowWeeks = computed(() => this.store.window().weeks);
   protected readonly projects = computed(() => this.store.projectsOf(this.team().id));
-  /** Le bac de l'équipe, des plus gros projets aux plus petits : les gros cailloux d'abord. */
+  /** Le bac de l'équipe : priorités d'abord, puis gros cailloux d'abord. */
   protected readonly waiting = computed(() =>
     this.projects()
       .filter((p) => p.start === null)
-      .sort((a, b) => b.charge - a.charge),
+      .sort(compareByPriorityThenCharge),
   );
   private readonly placed = computed(() =>
     this.projects()

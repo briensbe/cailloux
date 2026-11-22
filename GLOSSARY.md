@@ -19,12 +19,21 @@ Le nombre de personnes d'une équipe, qui peut changer à une date donnée (arri
 _À éviter_ : taille d'équipe, ETP
 
 **Bac d'attente** :
-L'endroit, hors des vases, où l'on range les projets sans dates. Il en existe deux sortes : le bac commun et le bac de chaque équipe. Ce n'est pas une liste priorisée.
-_À éviter_ : backlog, corbeille, hors-vase
+L'endroit, hors des vases, où l'on range les projets sans dates. Il en existe deux sortes : le bac commun et le bac de chaque équipe. Les projets y sont présentés par priorité décroissante puis par charge décroissante.
+_À éviter_ : corbeille, hors-vase
 
 **Bac commun** :
-Le bac d'attente partagé par toutes les équipes : il contient les projets qu'aucune équipe n'a encore pris.
-_À éviter_ : pool, backlog global
+Le bac d'attente partagé par toutes les équipes : il contient les projets qu'aucune équipe n'a encore pris. Il s'affiche en dock compact sous les vases et l'étagère, et sert de périmètre par défaut à la vue Backlog.
+_À éviter_ : pool
+
+**Backlog** :
+La vue plein écran dédiée au raffinage, à la priorisation, à la catégorisation et au groupement des projets (du bac commun par défaut, ou de tous les projets en attente / du portefeuille). Elle propose une disposition Liste (bandes pliables) et une disposition Colonnes avec swimlanes optionnelles.
+
+**Priorité** :
+Le niveau discret d'urgence ou d'importance d'un projet (`Critique`, `Haute`, `Normale`, `Basse`, ou `Non définie` par défaut). Elle survit aux déplacements entre bac commun, bacs d'équipe et vases, sans imposer d'ordre manuel rang par rang.
+
+**Taille de caillou (T-shirt)** :
+Le palier de charge d'un projet, exprimé à la fois dans la métaphore Cailloux et en taille T-shirt agile : `XL · Gros caillou` (≥ 60 j/h), `L · Caillou` (20–59 j/h), `M · Gravier` (5–19 j/h), `S · Sable` (< 5 j/h).
 
 **Bac d'équipe** :
 Le bac d'attente d'un vase : il contient les projets attribués à cette équipe mais sans dates, qu'on y a mis volontairement ou qui n'ont pas trouvé de place.
@@ -49,7 +58,7 @@ L'entrée dans Cailloux de projets venus d'un fichier, après un aperçu : un ex
 _À éviter_ : synchronisation, chargement
 
 **Métadonnées** :
-Les colonnes d'origine d'un projet importé (code, statut, référence externe, chef de projet…), gardées telles quelles pour le rapprocher plus tard d'autres données ; l'application ne les interprète pas.
+Les paires `Clé → Valeur` attachées à un projet (issues des colonnes d'origine d'un import Excel/JSON ou ajoutées/modifiées à la main comme catégories : `Statut`, `Domaine`, `Chef de Projet`…). Elles servent à filtrer, rechercher et grouper dans le Backlog.
 _À éviter_ : attributs, propriétés
 
 ### Capacité

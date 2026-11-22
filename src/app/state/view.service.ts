@@ -1,4 +1,12 @@
 import { computed, effect, inject, Injectable, signal } from '@angular/core';
+import {
+  BacklogFilters,
+  BacklogLayout,
+  BacklogScope,
+  BacklogSort,
+  EMPTY_FILTERS,
+  GroupCriterion,
+} from '../domain/backlog';
 import { PlanningExport } from '../domain/planning-export';
 import { Period, PERIOD_PRESETS, periodEndExclusive, PeriodPreset, presetPeriod } from '../domain/period';
 import { addDays, formatShort, parseIsoDate } from '../domain/weeks';
@@ -19,8 +27,33 @@ const FIT_MIN_PX = 6;
 const SHELF_CHROME_PX = 270;
 const SHELF_FIT_MIN_PX = 3;
 
-/** Les deux façons de regarder le planning : vases détaillés, ou Étagère en lecture seule. */
-export type ViewMode = 'vases' | 'etagere';
+/** Les trois façons de travailler dans Cailloux : vases détaillés, Étagère globale, ou Backlog de raffinage. */
+export type ViewMode = 'vases' | 'etagere' | 'backlog';
+
+export interface BacklogViewState {
+  scope: BacklogScope;
+  layout: BacklogLayout;
+  groupBy: GroupCriterion;
+  swimlaneBy: GroupCriterion;
+  sort: BacklogSort;
+  search: string;
+  filters: BacklogFilters;
+  /** `null` = sélection automatique (`Statut` s'il existe). */
+  visibleMetaKeys: readonly string[] | null;
+  collapsedGroups: readonly string[];
+}
+
+export const DEFAULT_BACKLOG_VIEW: BacklogViewState = {
+  scope: 'common',
+  layout: 'list',
+  groupBy: 'priority',
+  swimlaneBy: 'none',
+  sort: { field: 'priority', dir: 'desc' },
+  search: '',
+  filters: EMPTY_FILTERS,
+  visibleMetaKeys: null,
+  collapsedGroups: [],
+};
 
 const VIEW_KEY = 'cailloux.view.v1';
 
@@ -33,6 +66,7 @@ interface StoredView {
   shelfZoom: number;
   shelfFit: boolean;
   dockOpen: boolean;
+  backlog: BacklogViewState;
 }
 
 /** État purement visuel : il n'entre pas dans l'historique d'annulation, mais il est retenu d'une visite à l'autre. */
@@ -74,6 +108,8 @@ export class ViewService {
   readonly shelfFit = signal(this.stored.shelfFit);
   /** Le dock du bac commun est-il déplié ? */
   readonly dockOpen = signal(this.stored.dockOpen);
+  /** Préférences d'affichage de la vue Backlog (hors historique Ctrl+Z). */
+  readonly backlog = signal<BacklogViewState>(this.stored.backlog);
 
   /** Largeur d'une semaine sur l'Étagère, en pixels. */
   readonly shelfCellW = computed(() => {
@@ -142,6 +178,7 @@ export class ViewService {
         shelfZoom: this.shelfZoom(),
         shelfFit: this.shelfFit(),
         dockOpen: this.dockOpen(),
+        backlog: this.backlog(),
       };
       try {
         localStorage.setItem(VIEW_KEY, JSON.stringify(view));
@@ -171,7 +208,7 @@ export class ViewService {
   /** Passer d'un mode à l'autre referme les dialogues et l'Inspecteur. */
   setMode(mode: ViewMode): void {
     this.inspectorOpen.set(false);
-    if (mode === 'etagere') {
+    if (mode !== this.mode()) {
       this.store.select(null);
       this.newProjectFor.set(null);
       this.importSource.set(null);
@@ -179,6 +216,23 @@ export class ViewService {
       this.confirmDeleteProjectIds.set([]);
     }
     this.mode.set(mode);
+  }
+
+  patchBacklog(patch: Partial<BacklogViewState>): void {
+    this.backlog.update((cur) => ({ ...cur, ...patch }));
+  }
+
+  resetBacklogFilters(): void {
+    this.backlog.update((cur) => ({ ...cur, search: '', filters: EMPTY_FILTERS }));
+  }
+
+  toggleBacklogGroupCollapsed(groupKey: string): void {
+    this.backlog.update((cur) => {
+      const set = new Set(cur.collapsedGroups);
+      if (set.has(groupKey)) set.delete(groupKey);
+      else set.add(groupKey);
+      return { ...cur, collapsedGroups: [...set] };
+    });
   }
 
   openInspector(id: string): void {
@@ -206,16 +260,52 @@ function readView(): StoredView {
     shelfZoom: 24,
     shelfFit: true,
     dockOpen: true,
+    backlog: DEFAULT_BACKLOG_VIEW,
   };
   try {
     const raw = localStorage.getItem(VIEW_KEY);
     if (!raw) return fallback;
-    const view = { ...fallback, ...(JSON.parse(raw) as Partial<StoredView>) };
+    const parsed = JSON.parse(raw) as Partial<StoredView>;
+    const view: StoredView = {
+      ...fallback,
+      ...parsed,
+      backlog: readBacklogView(parsed.backlog),
+    };
     if (!(view.zoom >= ZOOM_MIN && view.zoom <= ZOOM_MAX)) view.zoom = fallback.zoom;
     if (!(view.shelfZoom >= ZOOM_MIN && view.shelfZoom <= ZOOM_MAX)) view.shelfZoom = fallback.shelfZoom;
-    if (view.mode !== 'vases' && view.mode !== 'etagere') view.mode = fallback.mode;
+    if (view.mode !== 'vases' && view.mode !== 'etagere' && view.mode !== 'backlog') view.mode = fallback.mode;
     return view;
   } catch {
     return fallback;
   }
+}
+
+function readBacklogView(raw: Partial<BacklogViewState> | undefined): BacklogViewState {
+  if (!raw || typeof raw !== 'object') return DEFAULT_BACKLOG_VIEW;
+  const scope = raw.scope === 'common' || raw.scope === 'waiting' || raw.scope === 'all' ? raw.scope : 'common';
+  const layout = raw.layout === 'list' || raw.layout === 'board' ? raw.layout : 'list';
+  const groupBy = typeof raw.groupBy === 'string' ? (raw.groupBy as GroupCriterion) : 'priority';
+  const swimlaneBy = typeof raw.swimlaneBy === 'string' ? (raw.swimlaneBy as GroupCriterion) : 'none';
+  const sort: BacklogSort =
+    raw.sort && typeof raw.sort.field === 'string' && (raw.sort.dir === 'asc' || raw.sort.dir === 'desc')
+      ? { field: raw.sort.field, dir: raw.sort.dir }
+      : DEFAULT_BACKLOG_VIEW.sort;
+  const filters: BacklogFilters = {
+    priorities: Array.isArray(raw.filters?.priorities) ? raw.filters.priorities : [],
+    sizes: Array.isArray(raw.filters?.sizes) ? raw.filters.sizes : [],
+    colors: Array.isArray(raw.filters?.colors) ? raw.filters.colors : [],
+    teams: Array.isArray(raw.filters?.teams) ? raw.filters.teams : [],
+    meta: raw.filters?.meta && typeof raw.filters.meta === 'object' ? raw.filters.meta : {},
+  };
+  return {
+    scope,
+    layout,
+    groupBy,
+    swimlaneBy,
+    sort,
+    search: typeof raw.search === 'string' ? raw.search : '',
+    filters,
+    visibleMetaKeys: Array.isArray(raw.visibleMetaKeys) ? raw.visibleMetaKeys : null,
+    collapsedGroups: Array.isArray(raw.collapsedGroups) ? raw.collapsedGroups : [],
+  };
 }

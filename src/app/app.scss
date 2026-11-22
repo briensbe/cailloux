@@ -89,6 +89,13 @@ h1 {
       color: var(--ink-faint);
       font: 600 10px var(--font-mono);
     }
+    small {
+      padding: 0 5px;
+      border-radius: 5px;
+      background: var(--chip);
+      color: var(--ink);
+      font: 600 10px var(--font-mono);
+    }
   }
 }
 

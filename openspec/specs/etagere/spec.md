@@ -6,14 +6,14 @@ Comparer d'un coup d'œil la charge de toutes les équipes sur une même règle 
 
 ## Requirements
 
-### Requirement: Deux modes d'affichage
+### Requirement: Modes d'affichage
 
-L'utilisateur MUST pouvoir passer du mode Vases à l'Étagère et inversement depuis la barre d'outils. Le mode choisi MUST être retenu d'une visite à l'autre et MUST NOT entrer dans l'historique d'annulation. Le mode Vases MUST rester inchangé.
+L'utilisateur MUST pouvoir basculer entre les modes « Vases », « Étagère » et « Backlog » depuis la barre d'outils. Le mode choisi MUST être retenu d'une visite à l'autre et MUST NOT entrer dans l'historique d'annulation. Le mode Vases MUST rester inchangé.
 
 #### Scenario: Basculer
-- **GIVEN** le mode Vases
+- **GIVEN** le mode Vases ou le mode Backlog
 - **WHEN** l'utilisateur choisit « Étagère » dans la barre d'outils
-- **THEN** tous les vases s'affichent en miniature sur l'Étagère, et Ctrl+Z ne revient pas au mode Vases
+- **THEN** tous les vases s'affichent en miniature sur l'Étagère, et Ctrl+Z ne revient pas au mode précédent
 
 #### Scenario: Mode retenu
 - **GIVEN** l'Étagère affichée
@@ -22,7 +22,7 @@ L'utilisateur MUST pouvoir passer du mode Vases à l'Étagère et inversement de
 
 ### Requirement: Vases miniatures
 
-L'Étagère MUST montrer chaque vase en miniature, avec les mêmes briques aux mêmes semaines et lignes, dans les mêmes couleurs. La hauteur de chaque vase MUST rester proportionnelle à son effectif. Le nom, la charge et la forme d'une brique MUST être lisibles au survol.
+L'Étagère MUST montrer chaque vase en miniature, avec les mêmes briques aux mêmes semaines et lignes, dans les mêmes couleurs. La hauteur de chaque vase MUST rester proportionnelle à son effectif. Le nom, la charge, la forme et, lorsqu'elle est définie, la priorité d'une brique MUST être lisibles au survol, sans surcharger la surface miniature de badges de priorité.
 
 #### Scenario: Hauteur proportionnelle
 - **GIVEN** une équipe de 8 personnes et une équipe de 2 personnes
@@ -31,6 +31,11 @@ L'Étagère MUST montrer chaque vase en miniature, avec les mêmes briques aux m
 #### Scenario: Survol d'une brique
 - **WHEN** l'utilisateur survole une brique miniature
 - **THEN** il lit son nom, sa charge, son nombre de personnes et son nombre de semaines
+
+#### Scenario: Survol d'une brique priorisée
+- **GIVEN** une brique miniature portant la priorité `Critique`
+- **WHEN** l'utilisateur survole cette brique miniature
+- **THEN** il lit son nom, sa priorité `Critique`, sa charge, son nombre de personnes et son nombre de semaines
 
 ### Requirement: Une seule règle du temps
 

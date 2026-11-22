@@ -177,6 +177,19 @@ describe('import', () => {
     it('renvoie un aperçu vide sans colonne de nom', () => {
       expect(reviewImport([['Code'], ['X']], [], choices(), 0).lines).toEqual([]);
     });
+
+    it('reconnaît la colonne Priorité (sans la dupliquer dans meta) et tolère les valeurs inconnues', () => {
+      const table = [
+        ['Nom Projet', 'Priorité', 'Statut'],
+        ['API Paiement', 'P1', 'À cadrer'],
+        ['Portail', 'Haute', 'En cours'],
+        ['Veille', 'À voir', 'Idée'],
+      ];
+      const review = reviewImport(table, [], choices(), 0);
+      expect(review.lines.map((l) => l.priority)).toEqual(['critical', 'high', undefined]);
+      expect(review.lines[0].meta).toEqual({ Statut: 'À cadrer' });
+      expect(importDrafts(review).map((d) => d.priority)).toEqual(['critical', 'high', undefined]);
+    });
   });
 
   describe('filtre par statut', () => {

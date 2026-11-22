@@ -1,7 +1,20 @@
 import { DecimalPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { extractMetaCatalog } from '../../domain/backlog';
 import { footprint, weeksFor, withCharge, withPersons, withWeeks } from '../../domain/capacity';
-import { LoadMode, MAX_TEAM_SIZE, StoneColor, STONE_COLORS, STONES, stoneKind } from '../../domain/model';
+import {
+  LoadMode,
+  MAX_TEAM_SIZE,
+  PRIORITIES,
+  Priority,
+  PRIORITY_META,
+  StoneColor,
+  STONE_COLORS,
+  STONES,
+  stoneSize,
+} from '../../domain/model';
+import { headerKey } from '../../domain/names';
 import { addDays, formatShort, isoWeek, parseIsoDate } from '../../domain/weeks';
 import { PlanningStore } from '../../state/planning.store';
 import { ViewService } from '../../state/view.service';
@@ -11,7 +24,7 @@ import { Stepper } from '../stepper';
 /** Panneau latéral : tout ce qu'on peut régler sur la brique sélectionnée. */
 @Component({
   selector: 'app-inspector',
-  imports: [Icon, Stepper, DecimalPipe],
+  imports: [Icon, Stepper, DecimalPipe, FormsModule],
   templateUrl: './inspector.html',
   styleUrl: './inspector.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -24,8 +37,12 @@ export class Inspector {
     this.project()?.id;
     return false;
   });
+  protected readonly newMetaKey = signal('');
+  protected readonly newMetaVal = signal('');
   protected readonly colors = STONE_COLORS;
   protected readonly stones = STONES;
+  protected readonly priorities = PRIORITIES;
+  protected readonly priorityMeta = PRIORITY_META;
 
   protected readonly team = computed(() => {
     const p = this.project();
@@ -33,9 +50,16 @@ export class Inspector {
   });
   /** Borne des personnes : l'effectif de l'équipe, ou l'effectif maximal pour un projet du bac commun. */
   protected readonly maxPersons = computed(() => this.team()?.size ?? MAX_TEAM_SIZE);
-  /** Les colonnes d'origine d'un projet importé, dans l'ordre du fichier. */
+  /** Les métadonnées/catégories du projet sélectionné. */
   protected readonly meta = computed(() => Object.entries(this.project()?.meta ?? {}));
-  protected readonly kind = computed(() => stoneKind(this.project()?.charge ?? 0));
+  /** Catalogue global des clés/valeurs pour l'auto-complétion. */
+  protected readonly metaCatalog = computed(() => extractMetaCatalog(this.store.projects()));
+  protected readonly newMetaSuggestions = computed(() => {
+    const norm = headerKey(this.newMetaKey());
+    if (!norm) return [];
+    return this.metaCatalog().find((c) => c.normalized === norm)?.values ?? [];
+  });
+  protected readonly sizeInfo = computed(() => stoneSize(this.project()?.charge ?? 0));
   protected readonly air = computed(() => {
     const p = this.project();
     return p ? footprint(p) - p.charge : 0;
@@ -94,6 +118,33 @@ export class Inspector {
 
   protected setColor(color: StoneColor): void {
     this.store.updateProject(this.project()!.id, { color });
+  }
+
+  protected setPriority(priority: Priority | null): void {
+    this.store.setProjectPriority(this.project()!.id, priority);
+  }
+
+  protected valuesForKey(key: string): string[] {
+    const norm = headerKey(key);
+    return this.metaCatalog().find((c) => c.normalized === norm)?.values ?? [];
+  }
+
+  protected updateMeta(key: string, event: Event): void {
+    const value = (event.target as HTMLInputElement).value;
+    this.store.setProjectMeta(this.project()!.id, key, value);
+  }
+
+  protected removeMeta(key: string): void {
+    this.store.removeProjectMeta(this.project()!.id, key);
+  }
+
+  protected addMeta(): void {
+    const key = this.newMetaKey().trim();
+    const val = this.newMetaVal().trim();
+    if (!key || !val) return;
+    this.store.setProjectMeta(this.project()!.id, key, val);
+    this.newMetaKey.set('');
+    this.newMetaVal.set('');
   }
 
   protected moveTo(event: Event): void {

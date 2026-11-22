@@ -23,9 +23,9 @@
   </div>
 
   <ol class="lesson" aria-label="La leçon du vase">
-    <li><i class="pebble xl"></i>Gros cailloux</li>
-    <li><i class="pebble md"></i>Petits cailloux</li>
-    <li><i class="pebble sand"></i>Sable</li>
+    <li><i class="pebble xl"></i>Gros cailloux <small>XL</small></li>
+    <li><i class="pebble md"></i>Cailloux &amp; gravier <small>L/M</small></li>
+    <li><i class="pebble sand"></i>Sable <small>S</small></li>
     <li><i class="pebble water"></i>Eau</li>
   </ol>
 
@@ -71,30 +71,35 @@
 
 <nav class="toolbar" aria-label="Outils" #toolbar>
   <div class="tool">
-  <div class="segmented mode" role="radiogroup" aria-label="Affichage">
-    <button type="button" role="radio" [attr.aria-checked]="view.mode() === 'vases'" (click)="view.setMode('vases')">
-      Vases
-    </button>
-    <button type="button" role="radio" [attr.aria-checked]="view.mode() === 'etagere'" (click)="view.setMode('etagere')" title="Toutes les équipes d'un coup d'œil">
-      Étagère
-    </button>
-  </div>
+    <div class="segmented mode" role="radiogroup" aria-label="Affichage">
+      <button type="button" role="radio" [attr.aria-checked]="view.mode() === 'vases'" (click)="view.setMode('vases')">
+        Vases
+      </button>
+      <button type="button" role="radio" [attr.aria-checked]="view.mode() === 'etagere'" (click)="view.setMode('etagere')" title="Toutes les équipes d'un coup d'œil">
+        Étagère
+      </button>
+      <button type="button" role="radio" [attr.aria-checked]="view.mode() === 'backlog'" (click)="view.setMode('backlog')" title="Raffiner, prioriser, grouper et filtrer les projets">
+        Backlog
+      </button>
+    </div>
   </div>
 
-  <div class="tool" role="group" aria-label="Fenêtre">
-    <span>Fenêtre</span>
-    <button type="button" class="btn btn-icon" (click)="store.shiftWindow(-1)" title="Une semaine plus tôt" aria-label="Une semaine plus tôt">‹</button>
-    <button type="button" class="btn" [disabled]="store.sliding()" (click)="store.windowToToday()" title="Revenir à la semaine en cours">Aujourd'hui</button>
-    <button type="button" class="btn btn-icon" (click)="store.shiftWindow(1)" title="Une semaine plus tard" aria-label="Une semaine plus tard">›</button>
-    <app-stepper
-      icon="clock"
-      [value]="store.window().weeks"
-      [max]="520"
-      [unit]="store.window().weeks > 1 ? 'semaines' : 'semaine'"
-      (changed)="store.setWindowWeeks($event)"
-    />
-    <small class="window-range">{{ windowLabel() }}</small>
-  </div>
+  @if (view.mode() !== 'backlog') {
+    <div class="tool" role="group" aria-label="Fenêtre">
+      <span>Fenêtre</span>
+      <button type="button" class="btn btn-icon" (click)="store.shiftWindow(-1)" title="Une semaine plus tôt" aria-label="Une semaine plus tôt">‹</button>
+      <button type="button" class="btn" [disabled]="store.sliding()" (click)="store.windowToToday()" title="Revenir à la semaine en cours">Aujourd'hui</button>
+      <button type="button" class="btn btn-icon" (click)="store.shiftWindow(1)" title="Une semaine plus tard" aria-label="Une semaine plus tard">›</button>
+      <app-stepper
+        icon="clock"
+        [value]="store.window().weeks"
+        [max]="520"
+        [unit]="store.window().weeks > 1 ? 'semaines' : 'semaine'"
+        (changed)="store.setWindowWeeks($event)"
+      />
+      <small class="window-range">{{ windowLabel() }}</small>
+    </div>
+  }
 
   <div class="tool" role="group" aria-label="Période">
     <span>Période</span>
@@ -114,35 +119,68 @@
     }
   </div>
 
-  <div class="tool">
-    <span>Zoom</span>
-    <input type="range" aria-label="Zoom" [min]="zoomMin" [max]="zoomMax" [value]="view.activeCellW()" (input)="setZoom($event)" />
-    <button type="button" class="btn" [class.btn-primary]="view.activeFit()" [attr.aria-pressed]="view.activeFit()" (click)="view.toggleFit()">
-      Tout voir
-    </button>
-  </div>
-  <!-- L'Étagère est en lecture seule : ni annulation, ni ajout d'équipe, ni démo rechargée. -->
+  @if (view.mode() !== 'backlog') {
+    <div class="tool">
+      <span>Zoom</span>
+      <input type="range" aria-label="Zoom" [min]="zoomMin" [max]="zoomMax" [value]="view.activeCellW()" (input)="setZoom($event)" />
+      <button type="button" class="btn" [class.btn-primary]="view.activeFit()" [attr.aria-pressed]="view.activeFit()" (click)="view.toggleFit()">
+        Tout voir
+      </button>
+    </div>
+  }
+
   @if (view.mode() === 'vases') {
-  <div class="history">
-    <button type="button" class="btn btn-icon" (click)="store.undo()" [disabled]="!store.canUndo()" title="Annuler (Ctrl+Z)" aria-label="Annuler">
-      <app-icon name="undo" />
+    <div class="history">
+      <button type="button" class="btn btn-icon" (click)="store.undo()" [disabled]="!store.canUndo()" title="Annuler (Ctrl+Z)" aria-label="Annuler">
+        <app-icon name="undo" />
+      </button>
+      <button type="button" class="btn btn-icon" (click)="store.redo()" [disabled]="!store.canRedo()" title="Rétablir (Ctrl+Y)" aria-label="Rétablir">
+        <app-icon name="redo" />
+      </button>
+    </div>
+    <span class="spacer"></span>
+    <button type="button" class="btn btn-ghost" (click)="store.resetDemo()">Recharger la démo</button>
+    <button type="button" class="btn btn-primary" (click)="store.addTeam()"><app-icon name="plus" /> Nouvelle équipe</button>
+  } @else if (view.mode() === 'backlog') {
+    <div class="history">
+      <button type="button" class="btn btn-icon" (click)="store.undo()" [disabled]="!store.canUndo()" title="Annuler (Ctrl+Z)" aria-label="Annuler">
+        <app-icon name="undo" />
+      </button>
+      <button type="button" class="btn btn-icon" (click)="store.redo()" [disabled]="!store.canRedo()" title="Rétablir (Ctrl+Y)" aria-label="Rétablir">
+        <app-icon name="redo" />
+      </button>
+    </div>
+    <span class="spacer"></span>
+    <input #backlogPicker type="file" accept=".xlsx,.json" hidden (change)="onBacklogFilePicked($event)" />
+    <button
+      type="button"
+      class="btn"
+      (click)="backlogPicker.click()"
+      title="Importer une liste de projets (Excel .xlsx) ou un export de planification (.json), ou déposer le fichier sur le backlog"
+    >
+      <app-icon name="file" /> Importer…
     </button>
-    <button type="button" class="btn btn-icon" (click)="store.redo()" [disabled]="!store.canRedo()" title="Rétablir (Ctrl+Y)" aria-label="Rétablir">
-      <app-icon name="redo" />
+    <button
+      type="button"
+      class="btn btn-primary"
+      (click)="view.newProjectFor.set({ teamId: null })"
+      title="Nouveau projet dans le bac commun"
+    >
+      <app-icon name="plus" /> Caillou
     </button>
-  </div>
-  <span class="spacer"></span>
-  <button type="button" class="btn btn-ghost" (click)="store.resetDemo()">Recharger la démo</button>
-  <button type="button" class="btn btn-primary" (click)="store.addTeam()"><app-icon name="plus" /> Nouvelle équipe</button>
   } @else {
-  <span class="spacer"></span>
-  <span class="read-only">Lecture seule&nbsp;: passez en mode Vases pour modifier.</span>
+    <span class="spacer"></span>
+    <span class="read-only">Lecture seule&nbsp;: passez en mode Vases pour modifier.</span>
   }
 </nav>
 
 <main class="board" #board>
   @if (view.mode() === 'etagere') {
     <app-etagere />
+  } @else if (view.mode() === 'backlog') {
+    @defer {
+      <app-backlog />
+    }
   } @else {
     @for (team of store.teams(); track team.id; let i = $index) {
       <app-reservoir [team]="team" [attr.data-team-id]="team.id" [style.--i]="i" />
@@ -165,7 +203,9 @@
 </footer>
 }
 
-<app-dock />
+@if (view.mode() !== 'backlog') {
+  <app-dock />
+}
 <app-inspector />
 <app-project-dialog />
 <app-import-dialog />

@@ -13,7 +13,18 @@ import {
 import { FormsModule } from '@angular/forms';
 import { initialDims } from '../../domain/capacity';
 import { findFirstFit, Rect } from '../../domain/geometry';
-import { LoadMode, MAX_TEAM_SIZE, StoneColor, STONE_COLORS, STONES, stoneKind, Team } from '../../domain/model';
+import {
+  LoadMode,
+  MAX_TEAM_SIZE,
+  PRIORITIES,
+  Priority,
+  PRIORITY_META,
+  StoneColor,
+  STONE_COLORS,
+  STONES,
+  stoneSize,
+  Team,
+} from '../../domain/model';
 import { addWeeks, formatShort, isoWeek, parseIsoDate } from '../../domain/weeks';
 import { PlanningStore } from '../../state/planning.store';
 import { CELL_H, ViewService } from '../../state/view.service';
@@ -47,6 +58,8 @@ export class ProjectDialog {
   protected readonly view = inject(ViewService);
   protected readonly colors = STONE_COLORS;
   protected readonly stones = STONES;
+  protected readonly priorities = PRIORITIES;
+  protected readonly priorityMeta = PRIORITY_META;
   protected readonly presets = [5, 10, 20, 40, 80, 120];
 
   protected readonly target = computed<Destination | null>(() => {
@@ -64,12 +77,13 @@ export class ProjectDialog {
   protected readonly persons = signal(1);
   protected readonly mode = signal<LoadMode>('fixed');
   protected readonly color = signal<StoneColor>('terracotta');
+  protected readonly priority = signal<Priority | null>(null);
 
   protected readonly dims = computed(() => {
     const size = this.target()?.size ?? 1;
     return initialDims(this.charge() > 0 ? this.charge() : 1, Math.min(this.persons(), size));
   });
-  protected readonly kind = computed(() => stoneKind(this.dims().charge));
+  protected readonly sizeInfo = computed(() => stoneSize(this.dims().charge));
 
   protected readonly windowWeeks = computed(() => this.store.window().weeks);
 
@@ -127,6 +141,7 @@ export class ProjectDialog {
         this.persons.set(t.team ? t.size : 1);
         this.mode.set('fixed');
         this.color.set(this.store.nextColor(t.team?.id ?? null));
+        this.priority.set(null);
       });
     });
     // showModal() agit sur le DOM : on attend que la balise <dialog> soit rendue.
@@ -150,6 +165,7 @@ export class ProjectDialog {
       persons: this.persons(),
       mode: this.mode(),
       color: this.color(),
+      ...(this.priority() ? { priority: this.priority()! } : {}),
     };
     this.store.addProject(t.team?.id ?? null, draft, extend);
     this.close();

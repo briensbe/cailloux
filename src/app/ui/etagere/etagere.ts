@@ -2,7 +2,7 @@ import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { Dims, freeResize, walkDims, withPersons, withWeeks } from '../../domain/capacity';
 import { Rect } from '../../domain/geometry';
-import { Project, STONES, Team } from '../../domain/model';
+import { PRIORITY_META, Project, STONES, Team } from '../../domain/model';
 import { PeriodFigures, periodFigures, sumFigures } from '../../domain/period';
 import { freePersonsPerWeek, isOverflowing, outsideSide, toWindowRect } from '../../domain/window';
 import { weekLabels, weeksBetween } from '../../domain/weeks';
@@ -313,13 +313,14 @@ export class Etagere {
         const d = this.dimsOf(p);
         const from = Math.max(0, r.col);
         const to = Math.min(weeks, r.col + d.weeks);
+        const prio = p.priority ? ` · Priorité ${PRIORITY_META[p.priority].label}` : '';
         return {
           id: p.id,
           project: p,
           rect: r,
           hiddenWeeks: Math.max(0, -r.col),
           name: p.name,
-          title: `${p.name} — ${d.charge} j/h · ${d.persons} pers. × ${d.weeks} sem.`,
+          title: `${p.name} — ${d.charge} j/h · ${d.persons} pers. × ${d.weeks} sem.${prio}`,
           base: STONES[p.color].base,
           ink: STONES[p.color].ink,
           left: from * cw,

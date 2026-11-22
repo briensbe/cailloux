@@ -1,0 +1,144 @@
+<div class="list-wrap">
+  @for (group of groups(); track group.value) {
+    @let dk = dropKey(group.value);
+    @let collapsed = groupBy() !== 'none' && isCollapsed(group.value);
+    <section
+      class="group"
+      [class.is-over]="dropHoverKey() === dk"
+      [class.is-collapsed]="collapsed"
+      [attr.data-backlog-drop]="group.droppable ? '1' : null"
+      [attr.data-drop-key]="group.droppable ? dk : null"
+      [attr.data-drop-primary-criterion]="group.droppable ? groupBy() : null"
+      [attr.data-drop-primary-value]="group.droppable ? group.value : null"
+    >
+      @if (groupBy() !== 'none') {
+        <header class="group-head">
+          <button
+            type="button"
+            class="group-toggle"
+            (click)="toggleCollapse.emit(collapseKey(group.value))"
+            [attr.aria-expanded]="!collapsed"
+          >
+            <span class="chev" [class.closed]="collapsed">▾</span>
+            @if (group.accent) {
+              <i class="dot" [style.background]="group.accent"></i>
+            }
+            <strong class="group-title">{{ group.label }}</strong>
+            @if (group.sublabel) {
+              <small class="group-sub">{{ group.sublabel }}</small>
+            }
+          </button>
+          <span class="group-metrics">
+            {{ group.count }} {{ group.count > 1 ? 'projets' : 'projet' }} ·
+            <span class="mono">{{ group.charge | number: '1.0-1' }}&nbsp;j/h</span>
+          </span>
+        </header>
+      }
+
+      @if (!collapsed) {
+        <div class="rows">
+          @for (p of group.projects; track p.id) {
+            @let picked = isSelected(p.id);
+            @let size = sizeOf(p);
+            @let prio = p.priority ? priorityMeta[p.priority] : null;
+            <article
+              class="row"
+              tabindex="0"
+              [class.is-selected]="picked"
+              [class.is-dragging]="isDragging(p.id)"
+              [style.--stone]="stones[p.color].base"
+              (pointerdown)="onRowPointerDown($event, p)"
+              (dblclick)="openDetails.emit(p)"
+              (keydown.enter)="openDetails.emit(p)"
+            >
+              <button
+                type="button"
+                class="pick"
+                [class.checked]="picked"
+                (click)="onPick($event, p)"
+                [attr.aria-pressed]="picked"
+                [attr.aria-label]="'Sélectionner ' + p.name"
+              >
+                @if (picked) {
+                  ✓
+                }
+              </button>
+
+              <span class="stone-dot" [title]="stones[p.color].label"></span>
+
+              <div class="name-col">
+                <span class="name" [title]="p.name">{{ p.name }}</span>
+                <div class="badges">
+                  @if (showTeamState()) {
+                    @let t = teamLabel(p);
+                    <span class="badge team-badge" [class.placed]="t.placed">{{ t.text }}</span>
+                  }
+                  @for (key of visibleMetaKeys(); track key) {
+                    @if (metaVal(p, key); as val) {
+                      <span class="badge meta-badge" [title]="key + ' : ' + val">
+                        <em>{{ key }}</em> {{ val }}
+                      </span>
+                    }
+                  }
+                </div>
+              </div>
+
+              <select
+                class="prio-select"
+                [class.has-prio]="prio !== null"
+                [style.--prio-color]="prio?.color ?? null"
+                [style.--prio-bg]="prio?.bg ?? null"
+                [value]="p.priority ?? ''"
+                (change)="onPrioritySelect(p, $event)"
+                [attr.aria-label]="'Priorité de ' + p.name"
+                title="Changer la priorité"
+              >
+                <option value="" [selected]="!p.priority">— Priorité</option>
+                @for (pr of priorities; track pr) {
+                  <option [value]="pr" [selected]="p.priority === pr">
+                    {{ priorityMeta[pr].short }} · {{ priorityMeta[pr].label }}
+                  </option>
+                }
+              </select>
+
+              <span class="size-pill" [title]="size.tshirt + ' · ' + size.label + ' (' + size.range + ')'">
+                {{ size.tshirt }}
+              </span>
+
+              <label class="charge-edit" title="Modifier la charge en jours-homme">
+                <input
+                  type="number"
+                  min="0.5"
+                  step="0.5"
+                  [value]="p.charge"
+                  (change)="onChargeCommit(p, $event)"
+                  (keydown.enter)="$any($event.target).blur()"
+                  [attr.aria-label]="'Charge de ' + p.name + ' en j/h'"
+                />
+                <span>j/h</span>
+              </label>
+
+              <span class="shape mono" title="Personnes en parallèle × durée">
+                {{ p.persons }}p×{{ p.weeks }}s
+              </span>
+
+              <button
+                type="button"
+                class="open-btn"
+                (click)="$event.stopPropagation(); openDetails.emit(p)"
+                title="Ouvrir le détail dans l'Inspecteur"
+                [attr.aria-label]="'Détails de ' + p.name"
+              >
+                ···
+              </button>
+            </article>
+          } @empty {
+            <p class="empty-group">
+              {{ group.droppable ? 'Aucun projet — glissez un caillou ici.' : 'Aucun projet dans ce groupe.' }}
+            </p>
+          }
+        </div>
+      }
+    </section>
+  }
+</div>

@@ -1,4 +1,5 @@
-import { Project, StoneColor, STONE_COLORS } from './model';
+import { parsePriority } from './backlog';
+import { Priority, Project, StoneColor, STONE_COLORS } from './model';
 import { cleanName, headerKey, nameKey } from './names';
 import { nearestStone } from './stones';
 
@@ -48,6 +49,8 @@ export interface ImportLine {
   checked: boolean;
   charge: number;
   color: StoneColor;
+  /** Priorité reconnue depuis la colonne « Priorité » / « Priority », ou `undefined`. */
+  priority?: Priority;
   /** Valeur de la colonne « Statut », ou `null` si le fichier n'en a pas. */
   status: string | null;
   meta: Record<string, string>;
@@ -72,6 +75,7 @@ export interface ImportDraft {
   name: string;
   charge: number;
   color: StoneColor;
+  priority?: Priority;
   meta: Record<string, string>;
 }
 
@@ -105,7 +109,11 @@ export function reviewImport(
 
   const statusCol = headers.findIndex((h) => headerKey(h) === 'statut');
   const colorCol = headers.findIndex((h) => headerKey(h) === 'couleur');
-  const metaCols = metaColumns(headers, nameCol);
+  const priorityCol = headers.findIndex((h) => {
+    const k = headerKey(h);
+    return k === 'priorite' || k === 'priority';
+  });
+  const metaCols = metaColumns(headers, nameCol, priorityCol);
   const defaultCharge = validCharge(choices.defaultCharge)
     ? choices.defaultCharge
     : DEFAULT_IMPORT_CHARGE;
@@ -136,6 +144,8 @@ export function reviewImport(
       (colorCol >= 0 ? nearestStone(row[colorCol] ?? '') : null) ??
       STONE_COLORS[(firstColorIndex + rotation++) % STONE_COLORS.length];
 
+    const priority = priorityCol >= 0 ? (parsePriority(row[priorityCol] ?? '') ?? undefined) : undefined;
+
     return {
       index,
       sourceName,
@@ -145,6 +155,7 @@ export function reviewImport(
       checked: state === 'new' && (override.checked ?? allowed),
       charge: validCharge(override.charge) ? override.charge : defaultCharge,
       color,
+      ...(priority ? { priority } : {}),
       status,
       meta: metaOf(row, metaCols),
     };
@@ -186,19 +197,26 @@ export function toggleStatus(
 export function importDrafts(review: ImportReview): ImportDraft[] {
   return review.lines
     .filter((l) => l.checked)
-    .map(({ name, charge, color, meta }) => ({ name, charge, color, meta }));
+    .map(({ name, charge, color, priority, meta }) => ({
+      name,
+      charge,
+      color,
+      ...(priority ? { priority } : {}),
+      meta,
+    }));
 }
 
-/** Toutes les colonnes sauf celle des noms, avec un en-tête non vide ; un en-tête répété ne compte qu'une fois. */
+/** Toutes les colonnes sauf celle des noms et de la priorité reconnue, avec un en-tête non vide ; un en-tête répété ne compte qu'une fois. */
 function metaColumns(
   headers: readonly string[],
   nameCol: number,
+  priorityCol: number,
 ): { col: number; header: string }[] {
   const seen = new Set<string>();
   const cols: { col: number; header: string }[] = [];
   headers.forEach((raw, col) => {
     const header = raw.trim();
-    if (col === nameCol || header === '' || seen.has(header)) return;
+    if (col === nameCol || col === priorityCol || header === '' || seen.has(header)) return;
     seen.add(header);
     cols.push({ col, header });
   });
