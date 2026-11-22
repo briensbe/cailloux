@@ -113,6 +113,7 @@ export class Backlog {
     const g = this.dragGhost();
     if (!g) return null;
     return {
+      project: g.project,
       stone: g.stone,
       label: g.count === 1 ? g.project.name : `${g.count} projets`,
       count: g.count,

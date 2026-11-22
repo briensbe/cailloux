@@ -509,6 +509,47 @@ export function resolveGroupDropPatch(target: BacklogDropTarget): BacklogDropPat
   return patch;
 }
 
+/**
+ * Calcule l'index exact dans `cellProjects` où le fantôme d'atterrissage doit s'insérer
+ * compte tenu du tri actif et du patch cible.
+ */
+export function previewDropInsertIndex(
+  cellProjects: readonly Project[],
+  dragged: Project,
+  draggingIds: ReadonlySet<string>,
+  patch: BacklogDropPatch,
+  sort: BacklogSort,
+): number {
+  const simulated = simulatePatch(dragged, patch);
+  const others = cellProjects.filter((p) => !draggingIds.has(p.id));
+  const sorted = sortBacklogProjects([...others, simulated], sort);
+  const pos = sorted.indexOf(simulated);
+  const nextProject = sorted[pos + 1];
+  return nextProject ? cellProjects.indexOf(nextProject) : cellProjects.length;
+}
+
+function simulatePatch(project: Project, patch: BacklogDropPatch): Project {
+  let meta = project.meta ? { ...project.meta } : undefined;
+  if (patch.metaSet) {
+    meta = { ...(meta ?? {}), ...patch.metaSet };
+  }
+  if (patch.metaRemove && meta) {
+    for (const k of patch.metaRemove) {
+      const norm = headerKey(k);
+      for (const existing of Object.keys(meta)) {
+        if (headerKey(existing) === norm) delete meta[existing];
+      }
+    }
+  }
+  return {
+    ...project,
+    ...(patch.priority !== undefined ? { priority: patch.priority ?? undefined } : {}),
+    ...(patch.color !== undefined ? { color: patch.color } : {}),
+    ...(patch.teamId !== undefined ? { teamId: patch.teamId } : {}),
+    ...(meta ? { meta } : {}),
+  };
+}
+
 /** Clés de métadonnées effectivement affichées sur les lignes/cartes (dédoublonnées avec les axes actifs). */
 export function effectiveVisibleMetaKeys(
   selected: readonly string[] | null,

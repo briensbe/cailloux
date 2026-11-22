@@ -10,6 +10,7 @@ import {
   groupBacklog1D,
   groupBacklog2D,
   parsePriority,
+  previewDropInsertIndex,
   resolveGroupDropPatch,
   sortBacklogProjects,
   TEAM_COMMON,
@@ -199,6 +200,22 @@ describe('backlog', () => {
         teamId: null,
       });
       expect(resolveGroupDropPatch({ primary: { criterion: 'size', value: 'xl' } })).toBeNull();
+    });
+
+    it('calcule l’index exact d’insertion du fantôme selon le tri actif', () => {
+      const cell = [
+        project('a', { name: 'Alpha', charge: 120, priority: 'critical' }),
+        project('b', { name: 'Beta', charge: 30, priority: 'critical' }),
+      ];
+      const dragged = project('c', { name: 'Gamma', charge: 80, priority: 'low' });
+      const idx = previewDropInsertIndex(
+        cell,
+        dragged,
+        new Set(['c']),
+        { priority: 'critical' },
+        { field: 'charge', dir: 'desc' },
+      );
+      expect(idx).toBe(1);
     });
   });
 

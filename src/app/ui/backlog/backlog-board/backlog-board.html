@@ -89,6 +89,7 @@
             @for (cell of lane.cells; track cell.value) {
               @let dk = cellDropKey(lane.value, cell.value);
               @let canDrop = colDroppable();
+              @let insertAt = placeholderIndex(cell, lane.value);
               <div
                 class="cell"
                 [class.is-over]="dropHoverKey() === dk"
@@ -100,7 +101,12 @@
                 [attr.data-drop-secondary-criterion]="canDrop && laneDroppable() ? laneCriterion() : null"
                 [attr.data-drop-secondary-value]="canDrop && laneDroppable() ? lane.value : null"
               >
-                @for (p of cell.projects; track p.id) {
+                @for (p of cell.projects; track p.id; let i = $index) {
+                  @if (insertAt === i && dropPreview(); as prev) {
+                    <div class="drop-placeholder" [style.--stone]="prev.stone" aria-hidden="true">
+                      <span>{{ prev.label }}</span>
+                    </div>
+                  }
                   @let picked = isSelected(p.id);
                   @let size = sizeOf(p);
                   @let prio = p.priority ? priorityMeta[p.priority] : null;
@@ -193,11 +199,11 @@
                     }
                   </article>
                 } @empty {
-                  @if (dropHoverKey() !== dk || !dropPreview()) {
+                  @if (insertAt === null) {
                     <span class="empty-cell">{{ canDrop ? 'Déposer ici' : 'Calculé par charge' }}</span>
                   }
                 }
-                @if (dropHoverKey() === dk && dropPreview(); as prev) {
+                @if (insertAt === cell.projects.length && dropPreview(); as prev) {
                   <div class="drop-placeholder" [style.--stone]="prev.stone" aria-hidden="true">
                     <span>{{ prev.label }}</span>
                   </div>

@@ -3,9 +3,13 @@ import { ChangeDetectionStrategy, Component, computed, input, output, signal } f
 import { FormsModule } from '@angular/forms';
 import {
   BacklogBoardMatrix,
+  BacklogGroup,
+  BacklogSort,
   GroupCriterion,
   isCriterionDroppable,
+  previewDropInsertIndex,
   projectMetaValue,
+  resolveGroupDropPatch,
 } from '../../../domain/backlog';
 import {
   PRIORITIES,
@@ -41,8 +45,9 @@ export class BacklogBoard {
   readonly collapsedLanes = input.required<ReadonlySet<string>>();
   readonly draggingIds = input.required<ReadonlySet<string>>();
   readonly justDroppedIds = input<ReadonlySet<string>>(new Set());
-  readonly dropPreview = input<{ stone: string; label: string; count: number } | null>(null);
+  readonly dropPreview = input<{ project: Project; stone: string; label: string; count: number } | null>(null);
   readonly dropHoverKey = input<string | null>(null);
+  readonly sort = input.required<BacklogSort>();
   readonly canAddColumn = input(false);
 
   readonly toggleLane = output<string>();
@@ -83,6 +88,17 @@ export class BacklogBoard {
 
   protected cellDropKey(laneValue: string, colValue: string): string {
     return `board:${this.colCriterion()}:${colValue}|${this.laneCriterion()}:${laneValue}`;
+  }
+
+  protected placeholderIndex(cell: BacklogGroup, laneValue: string): number | null {
+    const prev = this.dropPreview();
+    if (!prev || this.dropHoverKey() !== this.cellDropKey(laneValue, cell.value)) return null;
+    const patch = resolveGroupDropPatch({
+      primary: { criterion: this.colCriterion(), value: cell.value },
+      ...(this.laneDroppable() ? { secondary: { criterion: this.laneCriterion(), value: laneValue } } : {}),
+    });
+    if (!patch) return null;
+    return previewDropInsertIndex(cell.projects, prev.project, this.draggingIds(), patch, this.sort());
   }
 
   protected isSelected(id: string): boolean {
